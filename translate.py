@@ -1,8 +1,8 @@
-"""Translates sentences with the trained weights. Greedy decoding, as in the old translator_test.py.
+"""Translates sentences with the trained weights. Greedy decoding: the most likely token at every step.
 
     python translate.py "How are you?" "I am at home."
     python translate.py --to en "Я вдома."
-    python translate.py                   the 17 test sentences of translator_test.py
+    python translate.py                   the 17 test sentences
 
 The weights are not in this repository. See README.md for where to get them.
 """

@@ -9,8 +9,10 @@ val = [l.strip().split('\t') for l in open(sys.argv[1], encoding='utf-8') if l.s
 val = [tuple(p) for p in val if len(p) == 2]
 h = lambda p: hashlib.blake2b('\t'.join(p).encode(), digest_size=12).digest()
 vset = {h(p): i for i, p in enumerate(val)}
-ven = {hashlib.blake2b(p[0].encode(), digest_size=12).digest() for p in val[:3200]}
-n = bad = hit = hit3200 = en3200 = 0
+he = lambda en: hashlib.blake2b(en.encode(), digest_size=12).digest()
+scored = [he(p[0]) for p in val[:3200]]
+ven, en_found = set(scored), set()
+n = bad = hit = en3200 = 0
 seen = set()
 for raw in sys.stdin.buffer:
     line = raw.decode('utf-8', 'replace').strip()
@@ -21,8 +23,9 @@ for raw in sys.stdin.buffer:
     k = h(parts)
     if k in vset:
         hit += 1; seen.add(vset[k])
-        if vset[k] < 3200: hit3200 += 1
-    if hashlib.blake2b(parts[0].encode(), digest_size=12).digest() in ven: en3200 += 1
+    e = he(parts[0])
+    if e in ven: en3200 += 1; en_found.add(e)
 print(f'train pairs read: {n:,} (last line may be cut), malformed lines: {bad:,}')
 print(f'train pairs that also occur in val.txt: {hit:,}; distinct val pairs found: {len(seen):,} of {len(val):,}')
-print(f'of the first 3,200 val pairs (the ones scored): {len({i for i in seen if i < 3200})} found as whole pairs; train lines with the same English side: {en3200}')
+print(f'of the first 3,200 val pairs (the ones scored): {len({i for i in seen if i < 3200})} found as whole pairs; '
+      f'{sum(e in en_found for e in scored)} have their English side in {en3200:,} of these train lines')

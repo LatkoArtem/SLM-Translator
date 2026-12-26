@@ -31,4 +31,4 @@ Training loss, last 500 batches of epoch 6: 5.3955; first 500 batches of epoch 7
 Lines of val.txt over 2,000 bytes: 2.4% of the lines, 60% of the bytes.
 One batch of 16 random pairs, mean of 20: tokenizer 14.65 s, model forward and back 0.49 s on cuda.
 
-transformer_aggressive_ep10.pth: length of a position vector, mean of positions 0-127: 15.5. Length of a token vector, mean over the tokens of four short sentences: encoder 1.7, decoder 2.8.
+transformer_aggressive_ep10.pth: length of a position vector, mean of positions 0-127: 15.5. Length of a token vector, mean of all 29,222 tokens: encoder 1.0, decoder 2.0.

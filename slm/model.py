@@ -1,6 +1,7 @@
 """The Transformer from the notebook, cells In [2] to In [8], and init_weights from In [26].
 
-The code is copied without changes, so the published weights load into it.
+The code is copied without changes, so the published weights load into it. That includes a mistake in the
+positional encoding: sine and cosine alternate over positions (rows of pe), not over dimensions (columns).
 """
 import torch
 import torch.nn as nn

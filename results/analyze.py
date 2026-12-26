@@ -91,10 +91,9 @@ if VAL.is_file():
 
 if WEIGHTS.is_file():
     import torch
-    from slm.bpe import encode_one
+    from slm.bpe import VOCAB
     sd = torch.load(WEIGHTS, map_location='cpu', weights_only=True)
     pe = sd['encoder.positional_encoding'][0, :128].norm(dim=1)
-    ids = sorted({i for s in ["How are you?", "Як справи?", "This is a book.", "Це книга."] for i in encode_one(s)})
-    enc, dec = (sd[f'{k}.embedding.weight'][ids].norm(dim=1).mean().item() for k in ('encoder', 'decoder'))
+    enc, dec = (sd[f'{k}.embedding.weight'].norm(dim=1).mean().item() for k in ('encoder', 'decoder'))
     print(f"\n{WEIGHTS.name}: length of a position vector, mean of positions 0-127: {pe.mean():.1f}. "
-          f"Length of a token vector, mean over the tokens of four short sentences: encoder {enc:.1f}, decoder {dec:.1f}.")
+          f"Length of a token vector, mean of all {VOCAB:,} tokens: encoder {enc:.1f}, decoder {dec:.1f}.")
