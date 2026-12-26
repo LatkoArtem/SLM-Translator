@@ -89,7 +89,7 @@ pip install -r requirements.txt
 python demo.py
 ```
 
-In Git Bash on Windows the fourth line is `source .venv/Scripts/activate`. The demo takes about 5 minutes on a laptop CPU.
+In Git Bash on Windows the fourth line is `source .venv/Scripts/activate`. The demo takes 4 to 7 minutes on a laptop CPU.
 
 **The real model.** The weights are not in this repository. They are in a [Google Drive folder](https://drive.google.com/drive/folders/1FVG1atZa_lXwmCeT-WKd0ysxSK8Sn6EK) together with the checkpoints of every epoch: `transformer_aggressive_ep10.pth` is 338 MB. Download it into `model_v2/` by hand or with curl, then translate:
 
@@ -109,7 +109,7 @@ curl -L -o model_v2/val.txt "https://drive.usercontent.google.com/download?id=1S
 python train.py --eval model_v2/transformer_aggressive_ep10.pth --workers 4
 ```
 
-This takes about 25 minutes on a laptop CPU. Most of that is tokenizing the 3,200 pairs, with a progress bar. `--workers` sets how many processes do it.
+On a busy laptop CPU this took 25 minutes in one run and 63 minutes in another. First it tokenizes the 3,200 pairs, then it scores them, and each part has a progress bar. `--workers` sets how many processes tokenize.
 
 **Training.** `python train.py` repeats the training of the notebook with the same settings. It needs `train.txt` (6.1 GB) from the same data folder and reads all of it into memory. `--resume model_v2/checkpoint_aggressive_ep10.pth` continues from a checkpoint in the weights folder. All options: `python train.py --help`. A full training run was not repeated for this version. To check that it runs, saves a checkpoint and resumes from it, `train.py` was run twice for 40 batches on 2,000 pairs from `val.txt`: [results/train_smoke.txt](results/train_smoke.txt).
 
