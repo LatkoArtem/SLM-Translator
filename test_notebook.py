@@ -3,7 +3,9 @@
 The cells that read train.txt and load the checkpoint are not run: data and weights are not in the repository.
 """
 import ast
+import contextlib
 import csv
+import io
 import json
 import os
 import tempfile
@@ -85,7 +87,8 @@ class SameAsNotebook(unittest.TestCase):
         crit = nn.CrossEntropyLoss(ignore_index=PAD_IDX, label_smoothing=0.1)
         LR = 1.0  # the cell warms up over 1000 steps, so the real rate is LR * step / 1000: big enough to see a change
         old = os.getcwd()
-        with tempfile.TemporaryDirectory() as tmp:
+        quiet = io.StringIO()  # the cell prints a progress bar
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(quiet), contextlib.redirect_stderr(quiet):
             os.chdir(tmp)
             try:
                 m1, opt, sched, tl, vl = setup(NS['TrainDataset'], NS['ValDataset'], NS['Transformer'], NS['init_weights'], NS['collate_fn'])

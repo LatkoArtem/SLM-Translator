@@ -14,11 +14,12 @@ import torch.nn as nn
 
 import demo
 import train
-from slm.bpe import BASE_VOCAB, BOS_IDX, EOS_IDX, PAD_IDX, VOCAB, decode_one, encode_one
+from slm.bpe import BASE_VOCAB, BOS_IDX, EOS_IDX, ID_2EN, ID_2UA, PAD_IDX, VOCAB, decode_one, encode_one
 from slm.model import BASE, Transformer, init_weights
-from translate import WEIGHTS
+from translate import WEIGHTS, predict
 
 ROOT = Path(__file__).resolve().parent
+torch.set_num_threads(2)  # the test models are tiny: more threads only wait for each other on a busy machine
 
 
 def tiny(**kw):
@@ -103,6 +104,29 @@ class Training(unittest.TestCase):
             for _ in range(tgt.shape[1] - 1):
                 out = torch.cat([out, model(src, out, PAD_IDX)[:, -1:].argmax(-1)], dim=1)
         self.assertTrue(torch.equal(out, tgt))
+
+
+class Scripted(nn.Module):
+    """Stands in for the model: gives the tokens of a fixed answer one by one and remembers its input."""
+
+    def __init__(self, answer):
+        super().__init__()
+        self.answer = encode_one(answer)[1:]  # without BOS, with EOS
+        self.unused = nn.Parameter(torch.zeros(1))  # predict asks for the device of the parameters
+
+    def forward(self, src, tgt, pad):
+        self.src = src[0].tolist()
+        n = tgt.shape[1]
+        return nn.functional.one_hot(torch.tensor([(self.answer * 9)[:n]]), VOCAB).float()
+
+
+class Translation(unittest.TestCase):
+    def test_greedy_decoding(self):
+        for direction, tag in (('en2ua', ID_2UA), ('ua2en', ID_2EN)):
+            model = Scripted("Я вдома.")
+            self.assertEqual(predict(model, "I am at home.", direction), "Я вдома.")  # stops at EOS
+            self.assertEqual(model.src, [tag] + encode_one("I am at home."))
+        self.assertEqual(predict(Scripted("Я вдома."), "I am at home.", max_len=1), decode_one(encode_one("Я вдома.")[1:2]))
 
 
 class Commands(unittest.TestCase):
