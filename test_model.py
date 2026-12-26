@@ -3,11 +3,14 @@
     python -m unittest -v
 """
 import contextlib
+import csv
 import io
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import torch
 import torch.nn as nn
@@ -130,6 +133,38 @@ class Translation(unittest.TestCase):
 
 
 class Commands(unittest.TestCase):
+    def test_train_resume_and_eval(self):
+        """train.py saves a checkpoint, --resume goes on from it, --eval scores it. A small model on the demo pairs."""
+        small = dict(d_model=16, num_heads=2, dim_ff=32, num_layers=1, max_len=32)
+
+        def run(*args):
+            out = io.StringIO()
+            argv = ['train.py', '--train', str(demo.PAIRS), '--val', str(demo.PAIRS), '--out', tmp, '--steps', '2',
+                    '--accum', '1', '--batch-size', '2', '--val-batches', '2', *map(str, args)]
+            with (mock.patch.dict(train.BASE, small), mock.patch.object(sys, 'argv', argv),
+                  mock.patch('torch.cuda.is_available', return_value=False),
+                  contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO())):
+                train.main()
+            return out.getvalue()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            files = [Path(tmp, f'checkpoint_aggressive_ep{n}.pth') for n in (1, 2)]
+            run('--epochs', 1)
+            # With a learning rate of 0 the second epoch changes nothing, so the weights must be the saved ones.
+            self.assertIn('Resumed after epoch 1.', run('--epochs', 2, '--lr', 0, '--resume', files[0]))
+            one, two = (torch.load(f, weights_only=True) for f in files)
+            ends = [r for r in csv.reader(Path(tmp, 'training_log.csv').read_text().splitlines()) if r[1] == 'END']
+            scored = run('--eval', files[0])
+
+        self.assertEqual([r[0] for r in ends], ['1', '2'])  # epoch 1 is not repeated
+        self.assertEqual((one['epoch'], two['epoch']), (1, 2))
+        for k, v in one['model_state_dict'].items():
+            self.assertTrue(torch.equal(v, two['model_state_dict'][k]), k)
+        steps = [c['optimizer_state_dict']['state'][0]['step'].item() for c in (one, two)]
+        self.assertEqual(steps, [2, 4])  # the optimizer goes on too
+        self.assertEqual([c['scheduler_state_dict']['last_epoch'] for c in (one, two)], [1, 2])
+        self.assertIn(f"Val loss {one['val_loss']:.4f}, val token accuracy {one['val_acc']:.2%}", scored)
+
     def test_translate_without_weights_says_what_is_missing(self):
         r = subprocess.run([sys.executable, 'translate.py', '--weights', 'missing.pth', 'Hello'], cwd=ROOT,
                            capture_output=True, text=True, encoding='utf-8')

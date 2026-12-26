@@ -329,7 +329,7 @@ def main():
 
     if a.eval:
         load_weights(model, a.eval, device)
-        batches = list(val_dataloader)  # tokenize once, then look at lengths and score
+        batches = list(tqdm(val_dataloader, desc="Tokenizing"))  # once, then look at lengths and score
         src = torch.cat([b['in_sentences'] for b in batches])
         tgt = torch.cat([b['out_sentences'] for b in batches])
         print(f"{a.eval.name}: the first {len(src)} of {n_val} pairs in {a.val.name}, EN->UA")

@@ -53,7 +53,7 @@ class SameAsNotebook(unittest.TestCase):
         a, b = NS['Transformer'](*sizes).eval(), script.Transformer(vocab_size=VOCAB, **script.BASE).eval()
         self.assertEqual({k: v.shape for k, v in a.state_dict().items()}, {k: v.shape for k, v in b.state_dict().items()})
         self.assertEqual(sum(p.numel() for p in a.parameters()), 84_282_918)
-        for (k, x), y in zip(a.named_buffers(), b.buffers()):  # position codes are buffers: computed, not loaded
+        for (k, x), y in zip(a.named_buffers(), b.buffers()):  # positional encodings are buffers: computed, not loaded
             self.assertTrue(torch.equal(x, y), k)
         a.load_state_dict(b.state_dict())
         src, tgt = torch.randint(0, BASE_VOCAB, (2, 12)), torch.randint(0, BASE_VOCAB, (2, 9))
@@ -85,6 +85,8 @@ class SameAsNotebook(unittest.TestCase):
             return m, opt, sched, tl, vl
 
         crit = nn.CrossEntropyLoss(ignore_index=PAD_IDX, label_smoothing=0.1)
+        cell = CELLS[28].replace('PRINT_EVERY = 500', 'PRINT_EVERY = 2')  # an epoch is 6 batches here
+        self.assertNotEqual(cell, CELLS[28])
         LR = 1.0  # the cell warms up over 1000 steps, so the real rate is LR * step / 1000: big enough to see a change
         old = os.getcwd()
         quiet = io.StringIO()  # the cell prints a progress bar
@@ -92,22 +94,26 @@ class SameAsNotebook(unittest.TestCase):
             os.chdir(tmp)
             try:
                 m1, opt, sched, tl, vl = setup(NS['TrainDataset'], NS['ValDataset'], NS['Transformer'], NS['init_weights'], NS['collate_fn'])
-                exec(CELLS[28], dict(NS, model=m1, optimizer=opt, scheduler=sched, criterion=crit, device=torch.device('cpu'),
+                exec(cell, dict(NS, model=m1, optimizer=opt, scheduler=sched, criterion=crit, device=torch.device('cpu'),
                                      scaler=torch.amp.GradScaler('cpu', enabled=False),  # In [26] makes it for CUDA
                                      train_dataloader=tl, val_dataloader=vl, START_EPOCH=0, NUM_EPOCHS=2,
                                      MAX_STEPS_PER_EPOCH=6, ACCUM_STEPS=2, LR=LR, CLIP_GRAD=1.0, LOG_FILENAME='nb.csv'))
                 m2, opt, sched, tl, vl = setup(train.TrainDataset, train.ValDataset, script.Transformer, script.init_weights, train.collate_fn)
                 train.fit(m2, opt, sched, crit, torch.amp.GradScaler('cpu', enabled=False), tl, vl, num_epochs=2,
-                          steps_per_epoch=6, accum_steps=2, lr=LR, log_filename='sc.csv')
+                          steps_per_epoch=6, accum_steps=2, lr=LR, print_every=2, log_filename='sc.csv')
                 nb_log, sc_log = (list(csv.reader(Path(f).read_text().splitlines())) for f in ('nb.csv', 'sc.csv'))
             finally:
                 os.chdir(old)
 
-        self.assertEqual([r[1] for r in nb_log], ['Step', 'END', 'END'])
-        for r1, r2 in zip(nb_log[1:], sc_log[1:]):
+        self.assertEqual([r[1] for r in nb_log], ['Step'] + ['2', '4', '6', 'END'] * 2)
+        self.assertEqual(len(nb_log), len(sc_log))
+        self.assertEqual(nb_log[0], sc_log[0])
+        for r1, r2 in zip(nb_log[1:], sc_log[1:]):  # training loss and accuracy, learning rate, validation loss and accuracy
             self.assertEqual(r1[:2], r2[:2])
-            self.assertAlmostEqual(float(r1[5]), float(r2[5]), places=6)  # validation loss
-            self.assertAlmostEqual(float(r1[6]), float(r2[6]), places=6)  # validation token accuracy
+            for name, x, y in zip(nb_log[0][2:], r1[2:], r2[2:]):
+                self.assertEqual(x == '', y == '', name)
+                if x:
+                    self.assertAlmostEqual(float(x), float(y), places=6, msg=name)
         for (k, v1), v2 in zip(m1.state_dict().items(), m2.state_dict().values()):
             self.assertTrue(torch.allclose(v1, v2, atol=1e-6), k)
 
