@@ -1,264 +1,148 @@
-# 🌐 SLM Translator - English-Ukrainian Neural Machine Translation
+<p>
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="assets/header.webp">
+  <img src="assets/header-motion.webp" alt="SLM Translator: a binary star, a blue disc pulling light from an orange star, drawn with the project's own code" width="100%">
+</picture>
+</p>
 
-SLM Translator v2 — це невелика, але досить потужна нейронна модель машинного перекладу між англійською та українською мовами. Проект побудований навколо власної реалізації **Transformer**-архітектури в PyTorch та кастомного **BPE (Byte-Pair Encoding)** токенізатора.
+An 84M-parameter Transformer for English and Ukrainian, written from scratch in PyTorch together with its tokenizer. It is my learning project: I wanted to build every part of a translation model myself, from bytes to the trained weights.
 
-Мета проекту:
+It does not translate well yet. After 10 epochs of training it guesses about one token in four, and most translations of short phrases are wrong. Below are its real answers and what the logs say about why the number is low.
 
-- створити компактну двомовну модель (EN↔UA), яку можна запускати на звичайному GPU/навіть CPU;
-- показати «з нуля» повний цикл: від підготовки даних та токенізації до тренування, логування та збереження чекпоінтів;
-- надати базу, яку легко розширити (більший словник, більше шарів, інші мовні пари, веб-інтерфейс тощо).
+| **26.7%** | **84,282,918** | **8,739,427** |
+|---|---|---|
+| validation token accuracy after epoch 10, English to Ukrainian, on 3,200 pairs. Always guessing the most common token, the end mark, gives 4.05% | parameters | sentence pairs in the training file, of which the model saw at most 18% |
 
-### 🔗 Швидкі посилання
+Sources: the last row of [model_v2/training_log_aggressive_v2.csv](model_v2/training_log_aggressive_v2.csv), cells In [24] and In [26] of the [notebook](model_v2/slm-translator-2v-plus.ipynb), [results/analysis.txt](results/analysis.txt). With the published weights, `python train.py --eval` prints the same 26.66% again: [results/eval_ep10.txt](results/eval_ep10.txt).
 
-- 📁 Датасет (train/val): [Google Drive](https://drive.google.com/drive/folders/1MZXBI_eIP19__E9oV3w1MwPnI3w2wavr?usp=sharing)
-- 🧠 Готові моделі (.pth): [Google Drive](https://drive.google.com/drive/folders/1FVG1atZa_lXwmCeT-WKd0ysxSK8Sn6EK?usp=sharing)
-- 🌍 Джерело паралельних даних: [ParaCrawl English-Ukrainian Bonus Parallel Corpus](https://paracrawl.eu/news/item/17-english-ukrainian-bonus-parallel-corpus)
+A token is a piece of a word, about 25 of them make a sentence here. Token accuracy means: the model is given the correct start of the translation and has to guess the next token. It is not BLEU, the usual score for translation, which was not measured.
 
-Компактна нейронна модель для переведення англійської мови на українську (і навпаки), побудована на архітектурі **Transformer** з використанням **BPE (Byte-Pair Encoding)** токенізації.
+<img src="assets/screens/demo.webp" alt="Output of python demo.py: a demo model with 5,846,694 parameters, trained for 4.7 minutes on 40 invented pairs, gives back 36 of 40 English to Ukrainian and 40 of 40 Ukrainian to English exactly. A sentence it has not seen gets an unrelated answer. Below are the first 12 pairs, all right" width="100%">
 
-## 📋 Зміст
+This is the demo, not the real model. Without the 338 MB of weights, `python demo.py` trains a model with the same code but 14 times fewer parameters on 40 invented pairs from [data/demo_pairs.tsv](data/demo_pairs.tsv), then translates them. It checks that the tokenizer, the model, the training loop and the decoding work together. Full output: [results/demo.txt](results/demo.txt).
 
-- [Описання проекту](#описання-проекту)
-- [Структура проекту](#структура-проекту)
-- [Встановлення](#встановлення)
-- [Завантаження моделей](#завантаження-моделей)
-- [Використання](#використання)
-- [Архітектура моделі](#архітектура-моделі)
-- [Датасет](#датасет)
-- [Тренування](#тренування)
-- [Результати](#результати)
+<img src="assets/divider.webp" alt="" width="100%">
 
-## 🎯 Описання проекту
+## What the real model answers
 
-**SLM Translator v2** — це мала мова модель (Small Language Model), спеціалізована на задачах машинного перекладу між англійською та українською мовами. Проект демонструє реалізацію Transformer архітектури з нуля на PyTorch.
+The weights after epoch 10, greedy decoding, the test phrases of the first version of this project. The last column is my translation of the answer.
 
-### Ключові особливості:
+| Input | Answer | What the answer means |
+|---|---|---|
+| How are you? | Як ви хочете? | How do you want? |
+| Where are you? | Хто ти? | Who are you? |
+| What is this? | Що ж? | So what? |
+| We need help. | Ми надаємо інформацію. | We provide information. |
+| I want to sleep. | Я хочу. | I want. |
+| This is not true. | Це не був. | This was not (broken grammar) |
 
-- ✅ Двостороння трансляція (EN↔UA)
-- ✅ Компактна архітектура з 512D embedding та 6 шарами
-- ✅ BPE токенізація з 29,218 підслів
-- ✅ Тренування з gradient accumulation та warmup
-- ✅ Mixed precision training (AMP)
-- ✅ Validation на окремому датасеті
+All 17 answers: [results/translate_ep10.txt](results/translate_ep10.txt). The model often keeps the first word right and then falls back on common phrases such as "Я хочу" (I want). The other direction is no better: "Я вдома." (I am at home) becomes "I think".
 
-## 📁 Структура проекту
+## How it works
 
-```
-SLM Translator/
-├── README.md                           # Цей файл
-├── model_v2/
-│   ├── slm-translator-2v-plus.ipynb   # Головний Jupyter notebook
-│   ├── translator_test.py              # Скрипт для тестування моделей
-│   ├── train.txt                       # Тренувальний датасет (EN-UA паралельні пари)
-│   ├── val.txt                         # Валідаційний датасет
-│   ├── mapping_29218.json              # BPE vocabulary mapping
-│   ├── transformer_aggressive_ep10.pth # Ваги моделі (тільки параметри)
-│   ├── checkpoint_aggressive_ep10.pth  # Чекпоінт епохи 10 (модель + оптимайзер + scheduler)
-│   └── training_log_aggressive_v2.csv  # Логи тренування (loss, accuracy, LR)
-└── .gitignore                          # Гіт конфіг
+```mermaid
+flowchart LR
+  A["Sentence<br/>and a language tag"]:::warm --> B["BPE<br/>29,219 tokens"]:::soft --> C["Encoder<br/>6 layers, 8 heads"]:::soft --> D["Decoder<br/>6 layers, 8 heads"]:::soft --> E["Translation<br/>one token at a time"]:::cool ~~~ F[" "]:::gap ~~~ G[" "]:::gap
+  classDef warm fill:#0C0F18,stroke:#FF4A1C,color:#F4F6FF
+  classDef soft fill:#0C0F18,stroke:#FFB35C,color:#F4F6FF
+  classDef cool fill:#0C0F18,stroke:#2F6BFF,color:#F4F6FF
+  classDef gap fill:none,stroke:none
 ```
 
-## 🚀 Встановлення
+1. **Tokens.** The text becomes UTF-8 bytes. Then 28,961 merges from [mapping_29218.json](model_v2/mapping_29218.json) join frequent pairs of bytes into longer pieces. This is byte-pair encoding, BPE. With the bytes and the start and end marks there are 29,219 tokens.
+2. **Direction.** A tag in front of the sentence, `<2ua>` or `<2en>`, says which way to translate. One model learns both directions: each training pair goes one way at random.
+3. **Encoder.** Six layers read the whole sentence at once. In each one, attention lets every token look at the others, then a small network works on each token. The vectors have 512 numbers, attention has 8 heads.
+4. **Decoder.** Six more layers write the translation. Each new token can look at the tokens written before it and at the encoder output, not at the tokens after it.
+5. **Output.** The decoder gives a score for each of the 29,222 tokens, the three tags included. `translate.py` takes the best one and repeats until the end mark or 60 tokens.
 
-### Вимоги
+Everything is written by hand: attention is a few `einsum` calls, the tokenizer is a loop over the merge table. Nothing comes from `torch.nn.Transformer` or a tokenizer library. The code is in [slm/model.py](slm/model.py) and [slm/bpe.py](slm/bpe.py), copied from the notebook without changes.
 
-- Python 3.8+
-- PyTorch 2.0+
-- CUDA 11.8+ (опціонально, для GPU прискорення)
+## Accuracy was still rising when training stopped
 
-### Кроки встановлення
+<img src="assets/val-accuracy.webp" alt="Validation accuracy by epoch: 15.1, 17.2, 18.6, 19.5, 21.9, 23.7, 25.4 and 26.7 per cent for epochs 3 to 10" width="100%">
+
+Validation token accuracy, %, epochs 3 to 10. Epochs 1 and 2 were scored by loss only. Source: [model_v2/training_log_aggressive_v2.csv](model_v2/training_log_aggressive_v2.csv).
+
+Why the number is low, as far as the log and the notebook show it. All figures: [results/analysis.txt](results/analysis.txt), made by [results/analyze.py](results/analyze.py).
+
+- **Little training.** An epoch here is 10,000 batches of 16 pairs, not a pass over the data. Ten epochs drew 1.6 million pairs, 18% of the training file, and changed the weights 6,250 times.
+- **Probably the same pairs again.** Inside an epoch the accuracy goes up and down from one 500 batches to the next. In epochs 3 to 6 it does so at the same steps (correlation 0.94 to 0.99, and 0.68 to 0.79 with epoch 2), as if they read the same 160,000 pairs in the same order. In epoch 7 the pattern changes, the training loss jumps from 5.40 to 6.32, and the validation loss, which had stopped falling, drops from 6.43 to 5.95. The notebook does not show why.
+- **More training should still help.** In epoch 10 the accuracy on the last 500 training batches, 25.7%, is close to the validation one, 26.7%, so there is no sign of learning by heart.
+- **A slow tokenizer.** Every pair is tokenized again each time it is drawn, by a Python loop over all 28,961 merges. For a batch of 16 pairs that took 14.7 seconds and the model 0.5 seconds, on a laptop with an RTX 3050 while other programs were running. In the notebook a whole batch took about 3 seconds and an epoch 7 to 9 hours.
+
+## Is it the same model as in the notebook
+
+- The scripts build a model with 84,282,918 parameters, the number the notebook prints in cell In [26].
+- With the published weights of epoch 10, `python train.py --eval` gives validation loss 5.5104 and token accuracy 26.66%. The last row of the log has 5.5104 and 0.26659.
+- [test_notebook.py](test_notebook.py) runs the notebook's own cells next to the scripts. Both give the same outputs for the same weights and the same tokens for the same text. The training cell In [28] and `train.fit` end with the same weights after two short epochs on the same data.
+
+## Run it
+
+Python 3.12. The demo needs no download.
 
 ```bash
-# 1. Клонуйте репозиторій
-git clone <repository-url>
-cd "SLM Translator"
-
-# 2. Встановіть залежності
-pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
-pip install jupyter tqdm pandas numpy
-
-# 3. Завантажте моделі та датасет (див. розділ нижче)
+git clone https://github.com/LatkoArtem/SLM-Translator
+cd SLM-Translator
+python -m venv .venv
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python demo.py
 ```
 
-## 📥 Завантаження моделей
+In Git Bash on Windows the fourth line is `source .venv/Scripts/activate`. The demo takes about 5 minutes on a laptop CPU.
 
-### Варіант 1: Завантажити з Google Drive (рекомендовано)
-
-Всі необхідні файли знаходяться в одному місці:
-
-**🔗 [Папка з моделями на Google Drive](https://drive.google.com/drive/folders/1FVG1atZa_lXwmCeT-WKd0ysxSK8Sn6EK?usp=sharing)**
-
-Завантажте файли:
-
-- `checkpoint_aggressive_ep10.pth` (основний чекпоінт моделі)
-- `transformer_aggressive_ep10.pth` (параметри моделі)
-- `mapping_29218.json` (BPE словник)
-
-Розмістіть їх у папці `model_v2/`.
-
-### Варіант 2: Тренування моделі з нуля
-
-Якщо хочете перетренувати модель:
-
-1. Завантажте датасет з [Google Drive](https://drive.google.com/drive/folders/1MZXBI_eIP19__E9oV3w1MwPnI3w2wavr?usp=sharing)
-2. Розмістіть `train.txt` та `val.txt` у папці `model_v2/`
-3. Запустіть notebook `slm-translator-2v-plus.ipynb`
-
-## 💻 Використання
-
-### Варіант 1: Через Python скрипт
-
-```python
-import torch
-import json
-from collections import defaultdict
-
-# Завантажте модель та конфігурацію
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
-# Завантажте BPE словник
-with open("model_v2/mapping_29218.json") as f:
-    mapping_dict = {int(k): v for k, v in json.load(f).items()}
-
-base_vocab_size = max(mapping_dict.keys()) + 1
-ID_2UA = base_vocab_size + 0
-ID_2EN = base_vocab_size + 1
-PAD_IDX = base_vocab_size + 2
-
-# Завантажте модель
-# (див. notebook для повного коду архітектури та завантаження)
-checkpoint = torch.load("model_v2/checkpoint_aggressive_ep10.pth", map_location=device)
-# ... завантажте модель з checkpoint['model_state_dict']
-
-# Переводьте текст
-# (див. translator_test.py для реалізації)
-```
-
-### Варіант 2: Через Jupyter Notebook
-
-Запустіть `model_v2/slm-translator-2v-plus.ipynb`:
+**The real model.** The weights are not in this repository. They are in a [Google Drive folder](https://drive.google.com/drive/folders/1FVG1atZa_lXwmCeT-WKd0ysxSK8Sn6EK) together with the checkpoints of every epoch: `transformer_aggressive_ep10.pth` is 338 MB. Download it into `model_v2/` by hand or with curl, then translate:
 
 ```bash
-jupyter notebook model_v2/slm-translator-2v-plus.ipynb
+curl -L -o model_v2/transformer_aggressive_ep10.pth "https://drive.usercontent.google.com/download?id=1BuLbs2uKwrqJ0j1BizOnDAb9H4MGlxn8&export=download&confirm=t"
+python translate.py "How are you?" "I am at home."
+python translate.py --to en "Я вдома."
+python translate.py
 ```
 
-### Варіант 3: Тестування (translator_test.py)
+The last command translates the 17 test phrases. Without the weights `translate.py` stops and says where to get them. It runs on a CPU, a GPU is used when PyTorch sees one. On Windows `pip install -r requirements.txt` installs PyTorch without GPU support; for an NVIDIA GPU run `pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu126` first.
+
+**Scoring the weights again.** This needs `val.txt` (322 MB) from the [data folder](https://drive.google.com/drive/folders/1MZXBI_eIP19__E9oV3w1MwPnI3w2wavr):
 
 ```bash
-cd model_v2
-python translator_test.py
+curl -L -o model_v2/val.txt "https://drive.usercontent.google.com/download?id=1S4J1F1fEteByJAoLmNLFILGOII30vkeY&export=download&confirm=t"
+python train.py --eval model_v2/transformer_aggressive_ep10.pth --workers 4
 ```
 
-## 🏗️ Архітектура моделі
+Most of the time goes into tokenizing the 3,200 pairs. `--workers` sets how many processes do it.
 
-### Параметри архітектури
+**Training.** `python train.py` repeats the training of the notebook with the same settings. It needs `train.txt` (6.1 GB) from the same data folder and reads all of it into memory. `--resume model_v2/checkpoint_aggressive_ep10.pth` continues from a checkpoint in the weights folder. All options: `python train.py --help`. A full training run was not repeated for this version. `train.py` was run for 40 batches on 2,000 pairs from `val.txt` to check that it trains, saves a checkpoint and resumes from it: [results/train_smoke.txt](results/train_smoke.txt).
 
-| Параметр                      | Значення |
-| ----------------------------- | -------- |
-| Embedding Dimension (d_model) | 512      |
-| Feed-Forward Dimension        | 2048     |
-| Attention Heads               | 8        |
-| Encoder Layers                | 6        |
-| Decoder Layers                | 6        |
-| Max Sequence Length           | 128      |
-| Dropout                       | 0.1      |
+**The notebook** is [model_v2/slm-translator-2v-plus.ipynb](model_v2/slm-translator-2v-plus.ipynb). It ran on Kaggle and on a local GPU and expects `train.txt`, `val.txt` and the checkpoint in its own folder.
 
-### Компоненти
+## Tests
 
-- **MultiHeadSelfAttention**: 8-head self-attention механізм
-- **RMSNorm**: Root Mean Square Layer Normalization
-- **EncoderLayer**: Автоенкодер з self-attention та FFN
-- **DecoderLayer**: Декодер з masked self-attention, cross-attention та FFN
-- **TransformerEncoder/Decoder**: Стек шарів з позиційним кодуванням
-- **BPE Tokenizer**: Byte-Pair Encoding з 29,218 підслів
-
-### Параметри тренування
-
-| Параметр            | Значення                           |
-| ------------------- | ---------------------------------- |
-| Batch Size          | 16                                 |
-| Accumulation Steps  | 16                                 |
-| Learning Rate       | 5e-4                               |
-| Optimizer           | AdamW                              |
-| Loss Function       | CrossEntropyLoss з label smoothing |
-| Warmup Steps        | 1000                               |
-| Max Steps per Epoch | 10000                              |
-
-## 📊 Датасет
-
-### Джерело даних
-
-Датасет складається з паралельних англійсько-українських пар з проекту **ParaCrawl**:
-
-🔗 **[ParaCrawl English-Ukrainian Bonus Parallel Corpus](https://paracrawl.eu/news/item/17-english-ukrainian-bonus-parallel-corpus)**
-
-### Структура датасету
-
-**Формат**: Tab-separated values (TSV)
-
-```
-English sentence	Ukrainian sentence
-Hello	Привіт
-How are you?	Як ти?
-...
+```bash
+python -m unittest -v
 ```
 
-### Завантаження датасету
+The tests need no weights and run on a CPU: about 10 seconds on GitHub Actions, about a minute on a laptop. They check that:
 
-🔗 **[Датасет на Google Drive](https://drive.google.com/drive/folders/1MZXBI_eIP19__E9oV3w1MwPnI3w2wavr?usp=sharing)**
+- the model has the right number of parameters and output shapes, the decoder cannot see the tokens after the current one, and padding of the source changes nothing;
+- text comes back unchanged from the tokenizer, and greedy decoding stops at the end mark;
+- a small model learns six pairs by heart through `train.fit`;
+- the scripts and the notebook cells do the same (`test_notebook.py`, described above).
 
-- `train.txt` - тренувальна вибірка
-- `val.txt` - валідаційна вибірка
+With the weights in `model_v2/`, one more test loads them. GitHub Actions runs the tests on every pull request.
 
-## 🎓 Тренування
+## What it does not do yet
 
-### Стратегія тренування (v2 - Aggressive)
+- **It does not translate well.** See the table above. Only greedy decoding is used, no beam search.
+- **Only one direction is scored.** The validation pairs go English to Ukrainian. Ukrainian to English was trained but never measured. There is no separate test set.
+- **The validation pairs were checked against a third of the training file.** None of the 3,200 scored pairs is among the first 3,071,950 training pairs, 35% of `train.txt`; 145 of all 460,473 validation pairs are. But 11,042 of these training pairs share the English side with a scored pair and have another Ukrainian side. The rest of the file was not checked. Output: [results/overlap.txt](results/overlap.txt).
+- **Long sentences are cut** at 128 tokens: 2% of the scored pairs.
+- **The position code is unusual.** Even positions get a sine in every dimension and odd positions a cosine, and the vector of position 0 is all zeros. After training a position vector is about 15.5 long and a token vector 1.7 to 2.8 ([results/analysis.txt](results/analysis.txt)), so the position weighs more than the word. Whether this slows the training was not tested. It is kept as it is, so that the weights still fit.
+- **Some code is missing.** The script that built `mapping_29218.json` and the one that made `train.txt` and `val.txt` are not in the repository.
 
-1. **Двостороння трансляція**: На кожному кроці модель навчається перекладати в обидві сторони (EN→UA та UA→EN)
-2. **Warmup**: Лінійне збільшення LR на перших 1000 кроків
-3. **Gradient Accumulation**: Накопичення градієнтів на 16 кроків для ефективного використання пам'яті
-4. **Mixed Precision Training**: Використання AMP для прискорення та економії пам'яті
-5. **ReduceLROnPlateau**: Зменшення LR при плато валідаційної loss
+## Data
 
-### Логування
+According to the first version of this README, the pairs come from the [ParaCrawl English-Ukrainian corpus](https://paracrawl.eu/news/item/17-english-ukrainian-bonus-parallel-corpus), which has 13,354,365 pairs in its clean version. `train.txt` and `val.txt` hold 9,199,900 together. How they were chosen and split is not recorded. The sentences come from websites, so some of them are spam or adult content. ParaCrawl gives its packaging of the data under CC0 and does not own the text itself.
 
-Логи тренування зберігаються в `training_log_aggressive_v2.csv`:
+## License
 
-```
-Epoch,Step,Avg_Loss_500,Avg_Acc_500,LR,Val_Loss,Val_Acc
-1,500,3.45,0.42,5e-4,2.89,0.54
-...
-```
-
-## 📈 Результати
-
-### Метрики валідації (Епоха 10)
-
-Детальні результати див. у `training_log_aggressive_v2.csv`.
-
-Модель демонструє поступове покращення:
-
-- ✅ Зменшення loss на валідації
-- ✅ Зростання точності (accuracy) на обох наборах
-- ✅ Стабільне тренування з warmup та LR scheduling
-- ✅ Значне покарщення в перекладі (візуально), оскільки тепер розуміє більше структуру і вже може переклдаати майже правильно прості фрази, а не видавати не зрозумілий переклад, як було в першій версії і на менших епохах
-
-## 🔧 Вдосконалення та розширення
-
-Можливі напрями розвитку:
-
-- [ ] Збільшення датасету (або в моєму завантажити з сайту більший)
-- [ ] Експорт у ONNX для інференсу
-- [ ] Додавання beam search для генерації
-- [ ] Інтеграція з веб-інтерфейсом
-- [ ] Кількісна оптимізація (quantization)
-- [ ] Дотренувати ще більше модель, оскільки за тиждень комбінуючи GPU Kaggle і GPU локально вдалося лише натренувати 10 епох. Але вже значний результат і потенційно видно що є куди ще падати loss.
-
-## 📝 Ліцензія
-
-Цей проект використовує датасет від **ParaCrawl** під ліцензією CC-BY 4.0.
-
----
-
-**Останнє оновлення**: Лютий 2026
-**Версія**: 2.0 (Aggressive Training)
+[MIT](LICENSE) for the code.

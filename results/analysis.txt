@@ -1,0 +1,34 @@
+Epochs in the log: 10. Each is 10,000 batches of 16 pairs, one optimizer step per 16 batches.
+Pairs drawn: 1,600,000, 18.3% of the 8,739,427 training pairs. Optimizer steps: 6,250.
+Learning rates in the log: ['0.00025', '0.0005']. The lower one is the warm-up of epoch 1.
+
+Epoch  val loss  val acc  train acc, last 500 batches
+    1    7.7114        -  9.1%
+    2    7.0317        -  13.5%
+    3    6.6700    15.1%  17.2%
+    4    6.4832    17.2%  20.3%
+    5    6.4011    18.6%  23.2%
+    6    6.4319    19.5%  26.1%
+    7    5.9534    21.9%  21.7%
+    8    5.7768    23.7%  23.5%
+    9    5.6355    25.4%  25.0%
+   10    5.5104    26.7%  25.7%
+
+Correlation of the ups and downs inside epochs
+           1     2     3     4     5     6     7     8     9    10
+     1  1.00  0.06  0.31  0.31  0.36  0.36 -0.02 -0.33  0.29 -0.18
+     2  0.06  1.00  0.79  0.73  0.68  0.69 -0.08 -0.03  0.02 -0.23
+     3  0.31  0.79  1.00  0.97  0.97  0.94 -0.22 -0.46  0.00 -0.33
+     4  0.31  0.73  0.97  1.00  0.99  0.98 -0.21 -0.47 -0.06 -0.36
+     5  0.36  0.68  0.97  0.99  1.00  0.98 -0.19 -0.49 -0.05 -0.33
+     6  0.36  0.69  0.94  0.98  0.98  1.00 -0.18 -0.43  0.01 -0.29
+     7 -0.02 -0.08 -0.22 -0.21 -0.19 -0.18  1.00  0.42 -0.05  0.20
+     8 -0.33 -0.03 -0.46 -0.47 -0.49 -0.43  0.42  1.00  0.14  0.24
+     9  0.29  0.02  0.00 -0.06 -0.05  0.01 -0.05  0.14  1.00  0.01
+    10 -0.18 -0.23 -0.33 -0.36 -0.33 -0.29  0.20  0.24  0.01  1.00
+Training loss, last 500 batches of epoch 6: 5.3955; first 500 batches of epoch 7: 6.3188
+
+Lines of val.txt over 2,000 bytes: 2.4% of the lines, 60% of the bytes.
+One batch of 16 random pairs, mean of 20: tokenizer 14.65 s, model forward and back 0.49 s on cuda.
+
+transformer_aggressive_ep10.pth: length of a position vector, mean of positions 0-127: 15.5. Length of a token vector, mean over the tokens of four short sentences: encoder 1.7, decoder 2.8.
