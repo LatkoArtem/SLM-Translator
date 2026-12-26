@@ -11,11 +11,11 @@ It does not translate well yet. After 10 epochs of training it guesses about one
 
 | **26.7%** | **84,282,918** | **8,739,427** |
 |---|---|---|
-| validation token accuracy after epoch 10, English to Ukrainian, on 3,200 pairs. Always guessing the most common token, the end mark, gives 4.05% | parameters | sentence pairs in the training file, of which the model saw at most 18% |
+| token accuracy after epoch 10. Guessing one token every time gives 4.05% | parameters | training pairs. The model saw at most 18% of them |
 
 Sources: the last row of [model_v2/training_log_aggressive_v2.csv](model_v2/training_log_aggressive_v2.csv), cells In [24] and In [26] of the [notebook](model_v2/slm-translator-2v-plus.ipynb), [results/analysis.txt](results/analysis.txt). With the published weights, `python train.py --eval` prints the same 26.66% again: [results/eval_ep10.txt](results/eval_ep10.txt).
 
-A token is a piece of a word, about 25 of them make a sentence here. Token accuracy means: the model is given the correct start of the translation and has to guess the next token. It is not BLEU, the usual score for translation, which was not measured.
+A token is a piece of a word, about 25 of them make a sentence here. Token accuracy means: the model is given the correct start of the translation and has to guess the next token. It is scored on 3,200 validation pairs, English to Ukrainian. The 4.05% comes from always guessing the most common token, the end mark. BLEU, the usual score for translation, was not measured.
 
 <img src="assets/screens/demo.webp" alt="Output of python demo.py: a demo model with 5,846,694 parameters, trained for 4.7 minutes on 40 invented pairs, gives back 36 of 40 English to Ukrainian and 40 of 40 Ukrainian to English exactly. A sentence it has not seen gets an unrelated answer. Below are the first 12 pairs, all right" width="100%">
 
@@ -111,7 +111,7 @@ python train.py --eval model_v2/transformer_aggressive_ep10.pth --workers 4
 
 Most of the time goes into tokenizing the 3,200 pairs. `--workers` sets how many processes do it.
 
-**Training.** `python train.py` repeats the training of the notebook with the same settings. It needs `train.txt` (6.1 GB) from the same data folder and reads all of it into memory. `--resume model_v2/checkpoint_aggressive_ep10.pth` continues from a checkpoint in the weights folder. All options: `python train.py --help`. A full training run was not repeated for this version. `train.py` was run for 40 batches on 2,000 pairs from `val.txt` to check that it trains, saves a checkpoint and resumes from it: [results/train_smoke.txt](results/train_smoke.txt).
+**Training.** `python train.py` repeats the training of the notebook with the same settings. It needs `train.txt` (6.1 GB) from the same data folder and reads all of it into memory. `--resume model_v2/checkpoint_aggressive_ep10.pth` continues from a checkpoint in the weights folder. All options: `python train.py --help`. A full training run was not repeated for this version. To check that it runs, saves a checkpoint and resumes from it, `train.py` was run twice for 40 batches on 2,000 pairs from `val.txt`: [results/train_smoke.txt](results/train_smoke.txt).
 
 **The notebook** is [model_v2/slm-translator-2v-plus.ipynb](model_v2/slm-translator-2v-plus.ipynb). It ran on Kaggle and on a local GPU and expects `train.txt`, `val.txt` and the checkpoint in its own folder.
 
