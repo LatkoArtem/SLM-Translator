@@ -1,6 +1,13 @@
-# Ваги моделі та чекпоінти (вони занадто великі для GitHub)
+# Weights and checkpoints: 338 MB to 1 GB each, they are on Google Drive (see README.md)
 *.pth
 
-# Датасети (вони занадто великі для GitHub)
+# Data: train.txt is 6.1 GB, val.txt 322 MB
 train.txt
 val.txt
+
+# Log of a new training run (the original log is training_log_aggressive_v2.csv)
+model_v2/training_log.csv
+
+.venv/
+__pycache__/
+.ipynb_checkpoints/
