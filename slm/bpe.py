@@ -2,6 +2,9 @@
 
 model_v2/mapping_29218.json is the whole tokenizer: id -> the pair of ids it merges.
 Ids 0-255 are bytes, 256 is BOS, 257 is EOS, 258-29218 are 28,961 merges.
+
+replace_pair has a mistake that is kept, because the weights were trained with it: it misses a pair (a, b)
+right after another a. From a a b it makes a a b, not a [ab].
 """
 import json
 from pathlib import Path

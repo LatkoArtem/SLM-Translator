@@ -74,7 +74,7 @@ Why the number is low, as far as the log and the notebook show it. All figures: 
 
 - The scripts build a model with 84,282,918 parameters, the number the notebook prints in cell In [26].
 - With the published weights of epoch 10, `python train.py --eval` gives validation loss 5.5104 and token accuracy 26.66%. The last row of the log has 5.5104 and 0.26659.
-- [test_notebook.py](test_notebook.py) runs the notebook's own cells next to the scripts. Both give the same outputs for the same weights and the same tokens for the same text. The training cell In [28] and `train.fit` write the same log and end with the same weights after two short epochs on the same data.
+- [test_notebook.py](test_notebook.py) runs the notebook's own cells next to the scripts. Both give the same outputs for the same weights and the same tokens for the same text. The training cell In [28] and `train.fit` write the same log and end with the same weights after two short epochs on the same data. `train.py` starts with the same settings and the same first weights as cells In [23] and In [26].
 
 ## Run it
 
@@ -89,7 +89,7 @@ pip install -r requirements.txt
 python demo.py
 ```
 
-In Git Bash on Windows the fourth line is `source .venv/Scripts/activate`. The demo takes 4 to 7 minutes on a laptop CPU.
+In Git Bash on Windows the fourth line is `source .venv/Scripts/activate`. The demo takes about 5 minutes on a laptop CPU, longer if the computer is busy.
 
 **The real model.** The weights are not in this repository. They are in a [Google Drive folder](https://drive.google.com/drive/folders/1FVG1atZa_lXwmCeT-WKd0ysxSK8Sn6EK) together with the checkpoints of every epoch: `transformer_aggressive_ep10.pth` is 338 MB. Download it into `model_v2/` by hand or with curl, then translate:
 
@@ -124,9 +124,10 @@ python -m unittest -v
 The tests need no weights and run on a CPU: about 10 seconds on GitHub Actions, about a minute on a laptop. They check that:
 
 - the model has the right number of parameters and output shapes, the decoder cannot see the tokens after the current one, and padding of the source changes nothing;
-- text comes back unchanged from the tokenizer, and greedy decoding stops at the end mark;
+- text comes back unchanged from the tokenizer, greedy decoding stops at the end mark, and a text longer than 128 tokens is cut with a warning;
 - a small model learns six pairs by heart through `train.fit`;
 - `train.py` saves a checkpoint, `--resume` goes on from it and `--eval` scores it;
+- `translate.py` loads the weights and translates in the direction asked for, and `demo.py` runs from start to end on two pairs;
 - the scripts and the notebook cells do the same (`test_notebook.py`, described above).
 
 With the weights in `model_v2/`, one more test loads them. GitHub Actions runs the tests on every pull request.
@@ -136,8 +137,9 @@ With the weights in `model_v2/`, one more test loads them. GitHub Actions runs t
 - **It does not translate well.** See the table above. Only greedy decoding is used, no beam search.
 - **Only one direction is scored.** The validation pairs go English to Ukrainian. Ukrainian to English was trained but never measured. There is no separate test set.
 - **The 26.7% may be slightly too high.** None of the 3,200 scored pairs is in the part of the training file I checked, the first 35%. But for 174 of them the English sentence is there with another translation. Output: [results/overlap.txt](results/overlap.txt).
-- **Long sentences are cut** at 128 tokens: 2% of the scored pairs.
+- **Long texts are cut.** The model has room for 128 tokens. The rest of a longer text is not read, and `translate.py` prints a warning. In training and scoring the same limit cuts both sides of a pair: 2% of the scored pairs.
 - **The positional encoding has a mistake.** Sine and cosine alternate over positions, not over the dimensions of the vector as in the original Transformer, so the vector of position 0 is all zeros. The token vectors are also added without the scaling by √512 that the original has. After training a position vector is about 15.5 long and a token vector on average 1.0 in the encoder and 2.0 in the decoder ([results/analysis.txt](results/analysis.txt)), so the position weighs more than the word. Whether this slows the training was not tested. The code keeps the mistake, because the published weights were trained with it.
+- **The tokenizer misses some merges.** When a token stands twice in a row, the second one is not joined with what follows: `a a b` should become `a ab`, but it stays as three tokens. So some words are split into more pieces than needed. How much this costs was not measured. The code keeps this mistake too, because the published weights were trained with it.
 - **Some code is missing.** The script that built `mapping_29218.json` and the one that made `train.txt` and `val.txt` are not in the repository.
 
 ## Data
