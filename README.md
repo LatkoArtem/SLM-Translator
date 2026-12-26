@@ -5,9 +5,9 @@
 </picture>
 </p>
 
-An 84M-parameter Transformer for English and Ukrainian, written from scratch in PyTorch together with its tokenizer. It is my learning project: I wanted to build every part of a translation model myself, from bytes to the trained weights.
+An 84M-parameter Transformer for English and Ukrainian, written from scratch in PyTorch together with its tokenizer. It is my learning project: I wanted to build every part of a translation model myself, from bytes to the trained weights. I trained the model in a Jupyter notebook. The scripts here are the same code, checked against it.
 
-It does not translate well yet. After 10 epochs of training it guesses about one token in four, and most translations of short phrases are wrong. Below are its real answers and what the logs say about why the number is low.
+It does not translate well yet. After 10 epochs of training it gets about one token in four right, and none of the 17 short test phrases is translated correctly. Below are its real answers and what the logs say about why the number is low.
 
 | **26.7%** | **84,282,918** | **8,739,427** |
 |---|---|---|
@@ -15,7 +15,7 @@ It does not translate well yet. After 10 epochs of training it guesses about one
 
 Sources: the last row of [model_v2/training_log_aggressive_v2.csv](model_v2/training_log_aggressive_v2.csv), cells In [24] and In [26] of the [notebook](model_v2/slm-translator-2v-plus.ipynb), [results/analysis.txt](results/analysis.txt). With the published weights, `python train.py --eval` prints the same 26.66% again: [results/eval_ep10.txt](results/eval_ep10.txt).
 
-A token is a piece of a word, about 25 of them make a sentence here. Token accuracy means: the model is given the correct start of the translation and has to guess the next token. It is scored on 3,200 validation pairs, English to Ukrainian. The 4.05% comes from always guessing the most common token, the end mark. BLEU, the usual score for translation, was not measured.
+A token is a piece of a word; a sentence here has about 25. Token accuracy means: the model is given the correct start of the translation and has to guess the next token. It is scored on 3,200 validation pairs, English to Ukrainian. The 4.05% comes from always guessing the most common token, the end mark. BLEU, the usual score for translation, was not measured.
 
 <img src="assets/screens/demo.webp" alt="Output of python demo.py: a demo model with 5,846,694 parameters, trained for 4.7 minutes on 40 invented pairs, gives back 36 of 40 English to Ukrainian and 40 of 40 Ukrainian to English exactly. A sentence it has not seen gets an unrelated answer. Below are the first 12 pairs, all right" width="100%">
 
@@ -25,7 +25,7 @@ This is the demo, not the real model. Without the 338 MB of weights, `python dem
 
 ## What the real model answers
 
-The weights after epoch 10, greedy decoding, the test phrases of the first version of this project. The last column is my translation of the answer.
+Six of the 17 short test phrases, with the weights after epoch 10. The model takes the most likely token at every step (greedy decoding). The last column is my translation of the answer.
 
 | Input | Answer | What the answer means |
 |---|---|---|
@@ -55,7 +55,7 @@ flowchart LR
 4. **Decoder.** Six more layers write the translation. Each new token can look at the tokens written before it and at the encoder output, not at the tokens after it.
 5. **Output.** The decoder gives a score for each of the 29,222 tokens, the three tags included. `translate.py` takes the best one and repeats until the end mark or 60 tokens.
 
-Everything is written by hand: attention is a few `einsum` calls, the tokenizer is a loop over the merge table. Nothing comes from `torch.nn.Transformer` or a tokenizer library. The code is in [slm/model.py](slm/model.py) and [slm/bpe.py](slm/bpe.py), copied from the notebook without changes.
+Attention, normalization, the encoder, the decoder and the tokenizer are written by hand. PyTorch gives only the basic blocks, such as `nn.Linear`, `nn.Embedding` and `nn.GELU`, and the optimizer. `torch.nn.Transformer` and tokenizer libraries are not used. The code is in [slm/model.py](slm/model.py) and [slm/bpe.py](slm/bpe.py), copied from the notebook without changes.
 
 ## Accuracy was still rising when training stopped
 
@@ -66,15 +66,15 @@ Validation token accuracy, %, epochs 3 to 10. Epochs 1 and 2 were scored by loss
 Why the number is low, as far as the log and the notebook show it. All figures: [results/analysis.txt](results/analysis.txt), made by [results/analyze.py](results/analyze.py).
 
 - **Little training.** An epoch here is 10,000 batches of 16 pairs, not a pass over the data. Ten epochs drew 1.6 million pairs, 18% of the training file, and changed the weights 6,250 times.
-- **Probably the same pairs again.** Inside an epoch the accuracy goes up and down from one 500 batches to the next. In epochs 3 to 6 it does so at the same steps (correlation 0.94 to 0.99, and 0.68 to 0.79 with epoch 2), as if they read the same 160,000 pairs in the same order. In epoch 7 the pattern changes, the training loss jumps from 5.40 to 6.32, and the validation loss, which had stopped falling, drops from 6.43 to 5.95. The notebook does not show why.
+- **Probably the same pairs again.** Inside an epoch the accuracy, logged every 500 batches, goes up and down. In epochs 3 to 6 it does so at the same steps (correlation 0.94 to 0.99), as if each of them read the same 160,000 pairs in the same order. The notebook does not show why. Epochs 6 to 10 were one run, so epoch 7 went on to new pairs. There the training loss jumps from 5.40 to 6.32, and the validation loss, which had stopped falling, drops from 6.43 to 5.95.
 - **More training should still help.** In epoch 10 the accuracy on the last 500 training batches, 25.7%, is close to the validation one, 26.7%, so there is no sign of learning by heart.
-- **A slow tokenizer.** Every pair is tokenized again each time it is drawn, by a Python loop over all 28,961 merges. For a batch of 16 pairs that took 14.7 seconds and the model 0.5 seconds, on a laptop with an RTX 3050 while other programs were running. In the notebook a whole batch took about 3 seconds and an epoch 7 to 9 hours.
+- **A slow tokenizer.** Every pair is tokenized again each time it is drawn, by a Python loop over all 28,961 merges. That took more than 90% of the time of a batch when I measured it on a laptop with an RTX 3050. In the notebook one epoch took 7 to 9 hours. I planned 15 epochs and stopped the run at the start of the 11th.
 
-## Is it the same model as in the notebook
+## The scripts match the notebook
 
 - The scripts build a model with 84,282,918 parameters, the number the notebook prints in cell In [26].
 - With the published weights of epoch 10, `python train.py --eval` gives validation loss 5.5104 and token accuracy 26.66%. The last row of the log has 5.5104 and 0.26659.
-- [test_notebook.py](test_notebook.py) runs the notebook's own cells next to the scripts. Both give the same outputs for the same weights and the same tokens for the same text. The training cell In [28] and `train.fit` end with the same weights after two short epochs on the same data.
+- [test_notebook.py](test_notebook.py) runs the notebook's own cells next to the scripts. Both give the same outputs for the same weights and the same tokens for the same text. The training cell In [28] and `train.fit` write the same log and end with the same weights after two short epochs on the same data.
 
 ## Run it
 
@@ -100,7 +100,7 @@ python translate.py --to en "Я вдома."
 python translate.py
 ```
 
-The last command translates the 17 test phrases. Without the weights `translate.py` stops and says where to get them. It runs on a CPU, a GPU is used when PyTorch sees one. On Windows `pip install -r requirements.txt` installs PyTorch without GPU support; for an NVIDIA GPU run `pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu126` first.
+The last command translates the 17 test phrases. Without the weights `translate.py` stops and says where to get them. It runs on a CPU and uses a GPU if PyTorch finds one. On Windows `pip install -r requirements.txt` installs PyTorch without GPU support; for an NVIDIA GPU run `pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu126` first.
 
 **Scoring the weights again.** This needs `val.txt` (322 MB) from the [data folder](https://drive.google.com/drive/folders/1MZXBI_eIP19__E9oV3w1MwPnI3w2wavr):
 
@@ -109,7 +109,7 @@ curl -L -o model_v2/val.txt "https://drive.usercontent.google.com/download?id=1S
 python train.py --eval model_v2/transformer_aggressive_ep10.pth --workers 4
 ```
 
-Most of the time goes into tokenizing the 3,200 pairs. `--workers` sets how many processes do it.
+This takes about 25 minutes on a laptop CPU. Most of that is tokenizing the 3,200 pairs, with a progress bar. `--workers` sets how many processes do it.
 
 **Training.** `python train.py` repeats the training of the notebook with the same settings. It needs `train.txt` (6.1 GB) from the same data folder and reads all of it into memory. `--resume model_v2/checkpoint_aggressive_ep10.pth` continues from a checkpoint in the weights folder. All options: `python train.py --help`. A full training run was not repeated for this version. To check that it runs, saves a checkpoint and resumes from it, `train.py` was run twice for 40 batches on 2,000 pairs from `val.txt`: [results/train_smoke.txt](results/train_smoke.txt).
 
@@ -126,6 +126,7 @@ The tests need no weights and run on a CPU: about 10 seconds on GitHub Actions, 
 - the model has the right number of parameters and output shapes, the decoder cannot see the tokens after the current one, and padding of the source changes nothing;
 - text comes back unchanged from the tokenizer, and greedy decoding stops at the end mark;
 - a small model learns six pairs by heart through `train.fit`;
+- `train.py` saves a checkpoint, `--resume` goes on from it and `--eval` scores it;
 - the scripts and the notebook cells do the same (`test_notebook.py`, described above).
 
 With the weights in `model_v2/`, one more test loads them. GitHub Actions runs the tests on every pull request.
@@ -134,14 +135,14 @@ With the weights in `model_v2/`, one more test loads them. GitHub Actions runs t
 
 - **It does not translate well.** See the table above. Only greedy decoding is used, no beam search.
 - **Only one direction is scored.** The validation pairs go English to Ukrainian. Ukrainian to English was trained but never measured. There is no separate test set.
-- **The validation pairs were checked against a third of the training file.** None of the 3,200 scored pairs is among the first 3,071,950 training pairs, 35% of `train.txt`; 145 of all 460,473 validation pairs are. But 11,042 of these training pairs share the English side with a scored pair and have another Ukrainian side. The rest of the file was not checked. Output: [results/overlap.txt](results/overlap.txt).
+- **The 26.7% may be slightly too high.** None of the 3,200 scored pairs is in the part of the training file I checked, the first 35%. But for 174 of them the English sentence is there with another translation. Output: [results/overlap.txt](results/overlap.txt).
 - **Long sentences are cut** at 128 tokens: 2% of the scored pairs.
-- **The position code is unusual.** Even positions get a sine in every dimension and odd positions a cosine, and the vector of position 0 is all zeros. After training a position vector is about 15.5 long and a token vector 1.7 to 2.8 ([results/analysis.txt](results/analysis.txt)), so the position weighs more than the word. Whether this slows the training was not tested. It is kept as it is, so that the weights still fit.
+- **The positional encoding has a mistake.** Sine and cosine alternate over positions, not over the dimensions of the vector as in the original Transformer, so the vector of position 0 is all zeros. The token vectors are also added without the scaling by √512 that the original has. After training a position vector is about 15.5 long and a token vector on average 1.0 in the encoder and 2.0 in the decoder ([results/analysis.txt](results/analysis.txt)), so the position weighs more than the word. Whether this slows the training was not tested. The code keeps the mistake, because the published weights were trained with it.
 - **Some code is missing.** The script that built `mapping_29218.json` and the one that made `train.txt` and `val.txt` are not in the repository.
 
 ## Data
 
-According to the first version of this README, the pairs come from the [ParaCrawl English-Ukrainian corpus](https://paracrawl.eu/news/item/17-english-ukrainian-bonus-parallel-corpus), which has 13,354,365 pairs in its clean version. `train.txt` and `val.txt` hold 9,199,900 together. How they were chosen and split is not recorded. The sentences come from websites, so some of them are spam or adult content. ParaCrawl gives its packaging of the data under CC0 and does not own the text itself.
+The pairs come from the [ParaCrawl English-Ukrainian corpus](https://paracrawl.eu/news/item/17-english-ukrainian-bonus-parallel-corpus), which has 13,354,365 pairs in its clean version. `train.txt` and `val.txt` hold 9,199,900 together. How they were chosen and split is not recorded. The sentences come from websites, so some of them are spam or adult content. ParaCrawl gives its packaging of the data [under CC0](https://paracrawl.eu/) and does not own the text itself.
 
 ## License
 
