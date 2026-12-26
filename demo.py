@@ -58,14 +58,14 @@ def train_tiny(pairs, steps, lr=2e-3, batch_size=8, seed=0):
     scaler = torch.amp.GradScaler('cpu', enabled=False)
     train.fit(model, optimizer, scheduler, criterion, scaler, train_loader, val_loader,
               num_epochs=1, steps_per_epoch=steps, accum_steps=1, lr=lr, warmup_steps=steps // 10,
-              print_every=steps // 4, val_batches=len(val_loader))
+              print_every=max(1, steps // 4), val_batches=len(val_loader))
     return model
 
 
 def main():
     sys.stdout.reconfigure(encoding='utf-8')
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument('--steps', type=int, default=1200, help='training batches, default 1200')
+    a.add_argument('--steps', type=train.positive, default=1200, help='training batches, default 1200')
     a.add_argument('--seed', type=int, default=0)
     a = a.parse_args()
 

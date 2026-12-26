@@ -290,6 +290,13 @@ def load_weights(model, path, device):
     return state
 
 
+def positive(text):
+    """An argparse type for counts: with 0 batches there is nothing to average."""
+    if int(text) < 1:
+        raise argparse.ArgumentTypeError('must be at least 1')
+    return int(text)
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument('--train', default=ROOT / 'model_v2/train.txt', type=Path)
@@ -297,12 +304,12 @@ def main():
     a.add_argument('--out', default=ROOT / 'model_v2', type=Path, help='where weights, checkpoints and the log go')
     a.add_argument('--resume', type=Path, help='full checkpoint to continue from')
     a.add_argument('--eval', type=Path, metavar='WEIGHTS', help='only score these weights on the validation pairs')
-    a.add_argument('--epochs', type=int, default=15)
-    a.add_argument('--steps', type=int, default=10000, help='batches per epoch')
-    a.add_argument('--batch-size', type=int, default=16)
-    a.add_argument('--accum', type=int, default=16, help='batches per optimizer step')
+    a.add_argument('--epochs', type=positive, default=15)
+    a.add_argument('--steps', type=positive, default=10000, help='batches per epoch')
+    a.add_argument('--batch-size', type=positive, default=16)
+    a.add_argument('--accum', type=positive, default=16, help='batches per optimizer step')
     a.add_argument('--lr', type=float, default=5e-4)
-    a.add_argument('--val-batches', type=int, default=200, help='validation batches, from the start of val.txt')
+    a.add_argument('--val-batches', type=positive, default=200, help='validation batches, from the start of val.txt')
     a.add_argument('--workers', type=int, default=0, help='processes that tokenize, 0 as in the notebook')
     a = a.parse_args()
 

@@ -5,16 +5,19 @@ The cells that read train.txt and load the checkpoint are not run: data and weig
 import ast
 import contextlib
 import csv
+import inspect
 import io
 import json
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import torch
 import torch.nn as nn
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, RandomSampler, SequentialSampler
 
 import demo
 import train
@@ -68,6 +71,46 @@ class SameAsNotebook(unittest.TestCase):
         ids = NS['encode'](lines, mapping, BASE_VOCAB)
         self.assertEqual(ids, bpe.encode(lines, MAPPING, BASE_VOCAB))
         self.assertEqual(NS['decode'](ids, mapping, BASE_VOCAB), bpe.decode(ids, MAPPING, BASE_VOCAB))
+
+    def test_same_settings_and_first_weights(self):
+        """What train.py gives to train.fit against cells In [23], [25] and [26]: sizes, data loading, loss, optimizer, weights."""
+        ns = dict(NS, vocab_size_real=VOCAB)
+        exec(CELLS[23], ns)
+        sizes = ('d_model', 'num_heads', 'dim_ff', 'num_layers', 'dropout')
+        self.assertEqual(dict({k: ns[k] for k in sizes}, max_len=ns['PADDED_LEN']), script.BASE)
+        small = dict(d_model=32, num_heads=4, dim_ff=64, num_layers=1)  # the same code, but quick
+        ns.update(small)
+        old, signature = os.getcwd(), inspect.signature(train.fit)
+        with (tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()),
+              mock.patch('torch.cuda.is_available', return_value=False), mock.patch.dict(train.BASE, small),
+              mock.patch.object(sys, 'argv', ['train.py', '--train', str(demo.PAIRS), '--val', str(demo.PAIRS), '--out', tmp]),
+              mock.patch.object(train, 'fit') as fit):
+            os.chdir(tmp)  # there is no checkpoint here, so the cell starts from new weights
+            try:
+                torch.manual_seed(42)  # In [1]
+                exec(CELLS[26], ns)
+                train.main()
+            finally:
+                os.chdir(old)
+        a = signature.bind(*fit.call_args.args, **fit.call_args.kwargs)
+        a.apply_defaults()
+        a = a.arguments
+
+        for (k, x), y in zip(ns['model'].state_dict().items(), a['model'].state_dict().values()):
+            self.assertTrue(torch.equal(x, y), k)
+        self.assertIs(type(ns['optimizer']), type(a['optimizer']))
+        self.assertEqual(ns['optimizer'].defaults, a['optimizer'].defaults)
+        self.assertEqual(ns['scheduler'].state_dict(), a['scheduler'].state_dict())
+        self.assertEqual((ns['criterion'].ignore_index, ns['criterion'].label_smoothing),
+                         (a['criterion'].ignore_index, a['criterion'].label_smoothing))
+        for name, arg in dict(START_EPOCH='start_epoch', NUM_EPOCHS='num_epochs', MAX_STEPS_PER_EPOCH='steps_per_epoch',
+                              ACCUM_STEPS='accum_steps', LR='lr', CLIP_GRAD='clip_grad').items():
+            self.assertEqual(ns[name], a[arg], name)
+        self.assertIn(f"PRINT_EVERY = {a['print_every']}\n", CELLS[28])
+        for loader, sampler in (('train_dataloader', RandomSampler), ('val_dataloader', SequentialSampler)):
+            self.assertEqual(a[loader].batch_size, ns['BATCH_SIZE'])
+            self.assertEqual(a[loader].dataset.padded_seq_len, ns['PADDED_LEN'])
+            self.assertIsInstance(a[loader].sampler, sampler)
 
     def test_same_training_step_by_step(self):
         """Cell In [28] and train.fit on the same tiny model and data end with the same weights."""

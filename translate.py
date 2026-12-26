@@ -28,16 +28,23 @@ SENTENCES = [
 
 
 def predict(model, text: str, direction: str = "en2ua", max_len: int = 60) -> str:
-    """Greedy translation: the most likely next token, one at a time, until EOS or max_len tokens."""
+    """Greedy translation: the most likely next token, one at a time, until EOS or max_len tokens.
+
+    The model has a fixed number of positions, 128. A longer text is cut, as in training, and the answer stops there too.
+    """
     model.eval()
+    limit = model.encoder.max_len
     device = next(model.parameters()).device
     lang_token = ID_2UA if direction == "en2ua" else ID_2EN
 
     # encode adds BOS and EOS, so only the language token goes in front
-    input_tensor = torch.LongTensor([lang_token] + encode_one(text)).unsqueeze(0).to(device)
+    tokens = [lang_token] + encode_one(text)
+    if len(tokens) > limit:
+        print(f"Warning: the text is {len(tokens)} tokens long, the model reads only the first {limit}.", file=sys.stderr)
+    input_tensor = torch.LongTensor(tokens[:limit]).unsqueeze(0).to(device)
     tgt_indexes = [BOS_IDX]
 
-    for _ in range(max_len):
+    for _ in range(min(max_len, limit)):
         tgt_tensor = torch.LongTensor(tgt_indexes).unsqueeze(0).to(device)
         with torch.no_grad():
             pred_token = model(input_tensor, tgt_tensor, PAD_IDX).argmax(2)[:, -1].item()
@@ -50,12 +57,14 @@ def predict(model, text: str, direction: str = "en2ua", max_len: int = 60) -> st
 
 def main():
     sys.stdout.reconfigure(encoding='utf-8')
-    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument('text', nargs='*', help='sentences to translate')
-    a.add_argument('--to', choices=['ua', 'en'], default='ua', help='target language, default ua')
-    a.add_argument('--weights', type=Path, default=WEIGHTS, help='transformer_*.pth or checkpoint_*.pth')
-    a.add_argument('--max-len', type=int, default=60, help='most tokens in the answer')
-    a = a.parse_args()
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('text', nargs='*', help='sentences to translate')
+    p.add_argument('--to', choices=['ua', 'en'], default='ua', help='target language, default ua')
+    p.add_argument('--weights', type=Path, default=WEIGHTS, help='transformer_*.pth or checkpoint_*.pth')
+    p.add_argument('--max-len', type=int, default=60, help=f"most tokens in the answer, 1 to {BASE['max_len']}, default 60")
+    a = p.parse_args()
+    if not 1 <= a.max_len <= BASE['max_len']:
+        p.error(f"--max-len must be from 1 to {BASE['max_len']}")
 
     if not a.weights.is_file():
         raise SystemExit(

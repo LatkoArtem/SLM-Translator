@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import torch
@@ -17,12 +18,24 @@ import torch.nn as nn
 
 import demo
 import train
+import translate
 from slm.bpe import BASE_VOCAB, BOS_IDX, EOS_IDX, ID_2EN, ID_2UA, PAD_IDX, VOCAB, decode_one, encode_one
 from slm.model import BASE, Transformer, init_weights
 from translate import WEIGHTS, predict
 
 ROOT = Path(__file__).resolve().parent
 torch.set_num_threads(2)  # the test models are tiny: more threads only wait for each other on a busy machine
+
+
+def run(main, *args):
+    """Calls main() of a script with these arguments, without a GPU, and returns what it prints."""
+    out = io.TextIOWrapper(io.BytesIO(), encoding='utf-8')
+    with (mock.patch.object(sys, 'argv', ['script.py', *map(str, args)]),
+          mock.patch('torch.cuda.is_available', return_value=False),
+          contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO())):
+        main()
+    out.seek(0)
+    return out.read()
 
 
 def tiny(**kw):
@@ -115,6 +128,7 @@ class Scripted(nn.Module):
     def __init__(self, answer):
         super().__init__()
         self.answer = encode_one(answer)[1:]  # without BOS, with EOS
+        self.encoder = SimpleNamespace(max_len=BASE['max_len'])
         self.unused = nn.Parameter(torch.zeros(1))  # predict asks for the device of the parameters
 
     def forward(self, src, tgt, pad):
@@ -131,30 +145,79 @@ class Translation(unittest.TestCase):
             self.assertEqual(model.src, [tag] + encode_one("I am at home."))
         self.assertEqual(predict(Scripted("Я вдома."), "I am at home.", max_len=1), decode_one(encode_one("Я вдома.")[1:2]))
 
+    def test_long_text_and_long_answer_are_cut(self):
+        model, seen = tiny(), []  # 128 positions, like the real model
+        with torch.no_grad():
+            model.output_layer.bias[EOS_IDX] = -1e9  # this model never ends its answer
+        model.register_forward_pre_hook(lambda _, args: seen.append(args))
+        text = "The committee published its yearly report, and it lists many delays. " * 12
+        for s, warning in ((text, 'the model reads only the first 128'), ("Hello.", '')):
+            err, tokens = io.StringIO(), [ID_2UA] + encode_one(s)
+            with contextlib.redirect_stderr(err):
+                predict(model, s, max_len=1000)
+            src, tgt, _ = seen[-1]
+            self.assertEqual(src[0].tolist(), tokens[:128])
+            self.assertEqual(tgt.shape[1], 128)
+            self.assertIn(warning, err.getvalue())
+            self.assertEqual(bool(warning), bool(err.getvalue()))
+
 
 class Commands(unittest.TestCase):
+    def test_translate(self):
+        """translate.py loads both kinds of weight files and puts the tag of the asked language in front."""
+        model = Scripted("Я вдома.")
+        with tempfile.TemporaryDirectory() as tmp, mock.patch('translate.Transformer', return_value=model):
+            f = Path(tmp, 'weights.pth')
+            for i, (args, title, tag) in enumerate((((), 'EN->UA', ID_2UA), (('--to', 'en'), 'UA->EN', ID_2EN)), 1):
+                state = {'unused': torch.full((1,), float(i))}
+                torch.save(state if i == 1 else {'model_state_dict': state}, f)
+                out = run(translate.main, '--weights', f, *args, 'Hello.')
+                self.assertEqual(out, f"weights.pth, cpu, {title}\nHello.  ->  Я вдома.\n")
+                self.assertEqual(model.src, [tag] + encode_one("Hello."))
+                self.assertEqual(model.unused.item(), i)
+            for bad in (0, 129):
+                with self.assertRaises(SystemExit):
+                    run(translate.main, '--weights', f, '--max-len', bad, 'Hello.')
+
+    def test_demo(self):
+        """demo.py from start to end, but two pairs and three batches. That is too short to learn, so the right
+        answers are put in place of the model's own: this checks the directions and the count, not the learning."""
+        two = demo.PAIRS.read_text('utf-8').splitlines()[:2]
+        right = {}
+        for en, ua in (line.split('\t') for line in two):
+            right['en2ua', en], right['ua2en', ua] = ua, en
+
+        def answer(model, text, direction):
+            self.assertIsInstance(predict(model, text, direction), str)
+            return right.get((direction, text), '')
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(demo, 'predict', answer):
+            f = Path(tmp, 'two.tsv')
+            f.write_text('\n'.join(two), 'utf-8')
+            with mock.patch.object(demo, 'PAIRS', f):
+                out = run(demo.main, '--steps', 3)
+        self.assertIn('Step 3: Loss = ', out)
+        self.assertIn('DEMO, not the real model: 5,846,694 parameters, 3 batches', out)
+        self.assertIn('Exact matches: 2 of 2 EN->UA, 2 of 2 UA->EN', out)
+        with self.assertRaises(SystemExit):  # nothing to average
+            run(demo.main, '--steps', 0)
+
     def test_train_resume_and_eval(self):
         """train.py saves a checkpoint, --resume goes on from it, --eval scores it. A small model on the demo pairs."""
         small = dict(d_model=16, num_heads=2, dim_ff=32, num_layers=1, max_len=32)
 
-        def run(*args):
-            out = io.StringIO()
-            argv = ['train.py', '--train', str(demo.PAIRS), '--val', str(demo.PAIRS), '--out', tmp, '--steps', '2',
-                    '--accum', '1', '--batch-size', '2', '--val-batches', '2', *map(str, args)]
-            with (mock.patch.dict(train.BASE, small), mock.patch.object(sys, 'argv', argv),
-                  mock.patch('torch.cuda.is_available', return_value=False),
-                  contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO())):
-                train.main()
-            return out.getvalue()
+        def train_py(*args):
+            return run(train.main, '--train', demo.PAIRS, '--val', demo.PAIRS, '--out', tmp, '--steps', 2,
+                       '--accum', 1, '--batch-size', 2, '--val-batches', 2, *args)
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(train.BASE, small):
             files = [Path(tmp, f'checkpoint_aggressive_ep{n}.pth') for n in (1, 2)]
-            run('--epochs', 1)
+            train_py('--epochs', 1)
             # With a learning rate of 0 the second epoch changes nothing, so the weights must be the saved ones.
-            self.assertIn('Resumed after epoch 1.', run('--epochs', 2, '--lr', 0, '--resume', files[0]))
+            self.assertIn('Resumed after epoch 1.', train_py('--epochs', 2, '--lr', 0, '--resume', files[0]))
             one, two = (torch.load(f, weights_only=True) for f in files)
             ends = [r for r in csv.reader(Path(tmp, 'training_log.csv').read_text().splitlines()) if r[1] == 'END']
-            scored = run('--eval', files[0])
+            scored = train_py('--eval', files[0])
 
         self.assertEqual([r[0] for r in ends], ['1', '2'])  # epoch 1 is not repeated
         self.assertEqual((one['epoch'], two['epoch']), (1, 2))
