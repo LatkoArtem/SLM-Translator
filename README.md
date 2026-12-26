@@ -109,7 +109,7 @@ curl -L -o model_v2/val.txt "https://drive.usercontent.google.com/download?id=1S
 python train.py --eval model_v2/transformer_aggressive_ep10.pth --workers 4
 ```
 
-On a busy laptop CPU this took 25 minutes in one run and 63 minutes in another. First it tokenizes the 3,200 pairs, then it scores them, and each part has a progress bar. `--workers` sets how many processes tokenize.
+On a busy laptop CPU this took 33 minutes ([results/eval_ep10.txt](results/eval_ep10.txt)). First it tokenizes the 3,200 pairs, then it scores them, and each part has a progress bar. `--workers` sets how many processes tokenize.
 
 **Training.** `python train.py` repeats the training of the notebook with the same settings. It needs `train.txt` (6.1 GB) from the same data folder and reads all of it into memory. `--resume model_v2/checkpoint_aggressive_ep10.pth` continues from a checkpoint in the weights folder. All options: `python train.py --help`. A full training run was not repeated for this version. To check that it runs, saves a checkpoint and resumes from it, `train.py` was run twice for 40 batches on 2,000 pairs from `val.txt`: [results/train_smoke.txt](results/train_smoke.txt).
 
@@ -121,7 +121,7 @@ On a busy laptop CPU this took 25 minutes in one run and 63 minutes in another. 
 python -m unittest -v
 ```
 
-The tests need no weights and run on a CPU: about 10 seconds on GitHub Actions, about a minute on a laptop. They check that:
+The tests need no weights and run on a CPU. On GitHub Actions they take about 10 seconds. They check that:
 
 - the model has the right number of parameters and output shapes, the decoder cannot see the tokens after the current one, and padding of the source changes nothing;
 - text comes back unchanged from the tokenizer, greedy decoding stops at the end mark, and a text longer than 128 tokens is cut with a warning;
