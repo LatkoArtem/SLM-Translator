@@ -1,0 +1,123 @@
+"""Tests of the model, the tokenizer and the training loop. They run on a CPU without the real weights.
+
+    python -m unittest -v
+"""
+import contextlib
+import io
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+import torch
+import torch.nn as nn
+
+import demo
+import train
+from slm.bpe import BASE_VOCAB, BOS_IDX, EOS_IDX, PAD_IDX, VOCAB, decode_one, encode_one
+from slm.model import BASE, Transformer, init_weights
+from translate import WEIGHTS
+
+ROOT = Path(__file__).resolve().parent
+
+
+def tiny(**kw):
+    torch.manual_seed(0)
+    return Transformer(vocab_size=VOCAB, **dict(demo.TINY, **kw)).eval()
+
+
+class Model(unittest.TestCase):
+    def test_parameter_count_matches_notebook(self):
+        # The notebook prints "Model created with 84282918 parameters." in cell In [26]
+        # and "Total Model Vocab Size: 29222" in cell In [24].
+        self.assertEqual(VOCAB, 29222)
+        self.assertEqual(BASE_VOCAB, 29219)
+        model = Transformer(vocab_size=VOCAB, **BASE)
+        self.assertEqual(sum(p.numel() for p in model.parameters()), 84_282_918)
+
+    def test_forward_shape(self):
+        model = Transformer(vocab_size=VOCAB, **BASE).eval()
+        src = torch.randint(0, BASE_VOCAB, (2, 11))
+        tgt = torch.randint(0, BASE_VOCAB, (2, 7))
+        with torch.no_grad():
+            logits = model(src, tgt, PAD_IDX)
+        self.assertEqual(tuple(logits.shape), (2, 7, VOCAB))
+        self.assertTrue(torch.isfinite(logits).all())
+
+    def test_decoder_does_not_see_the_future(self):
+        model = tiny()
+        src = torch.randint(0, BASE_VOCAB, (1, 9))
+        a = torch.randint(0, BASE_VOCAB, (1, 8))
+        b = a.clone()
+        b[0, 5:] = torch.randint(0, BASE_VOCAB, (3,))  # only tokens 5, 6, 7 differ
+        with torch.no_grad():
+            la, lb = model(src, a, PAD_IDX), model(src, b, PAD_IDX)
+        self.assertTrue(torch.allclose(la[:, :5], lb[:, :5], atol=1e-6), 'positions 0-4 changed')
+        self.assertFalse(torch.allclose(la[:, 5:], lb[:, 5:], atol=1e-6))
+
+    def test_padding_of_the_source_is_ignored(self):
+        model = tiny()
+        src = torch.randint(0, BASE_VOCAB, (1, 9))
+        padded = torch.cat([src, torch.full((1, 6), PAD_IDX)], dim=1)
+        tgt = torch.randint(0, BASE_VOCAB, (1, 5))
+        with torch.no_grad():
+            self.assertTrue(torch.allclose(model(src, tgt, PAD_IDX), model(padded, tgt, PAD_IDX), atol=1e-5))
+
+
+class Tokenizer(unittest.TestCase):
+    def test_round_trip(self):
+        for s in ["How are you?", "Як справи?", "Ціна: 1 500,50 грн & $1,200", "emoji 🙂", ""]:
+            ids = encode_one(s)
+            self.assertEqual((ids[0], ids[-1]), (BOS_IDX, EOS_IDX))
+            self.assertTrue(all(0 <= i < BASE_VOCAB for i in ids))
+            self.assertEqual(decode_one(ids), s)
+
+    def test_merges_shorten_text(self):
+        s = "Я люблю зелений чай."
+        self.assertLess(len(encode_one(s)), len(s.encode('utf-8')) // 2)
+
+
+class Training(unittest.TestCase):
+    def test_small_model_learns_six_pairs_by_heart(self):
+        """train.fit on six made-up pairs of token sequences, then greedy decoding gives them back.
+
+        A vocabulary of 40 instead of 29,222 keeps it fast. demo.py does the same with real sentences.
+        """
+        torch.manual_seed(0)
+        V, BOS, EOS = 40, 1, 2
+        src = torch.randint(3, V, (6, 7))
+        tgt = torch.cat([torch.full((6, 1), BOS), torch.randint(3, V, (6, 5)), torch.full((6, 1), EOS)], 1)
+        batch = {'in_sentences': src, 'out_sentences': tgt}
+        model = Transformer(vocab_size=V, **dict(demo.TINY, dropout=0.0))
+        model.apply(init_weights)
+        optimizer = torch.optim.AdamW(model.parameters(), lr=1e-2, weight_decay=1e-4, betas=(0.9, 0.98), eps=1e-9)
+        scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='min', factor=0.5, patience=1)
+        criterion = nn.CrossEntropyLoss(ignore_index=PAD_IDX, label_smoothing=0.1)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            _, acc = train.fit(model, optimizer, scheduler, criterion, torch.amp.GradScaler('cpu', enabled=False),
+                               [batch], [batch], num_epochs=1, steps_per_epoch=200, accum_steps=1, lr=1e-2,
+                               warmup_steps=20, print_every=10**6, val_batches=1)
+        self.assertEqual(acc, 1.0)
+        out = tgt[:, :1]
+        with torch.no_grad():
+            for _ in range(tgt.shape[1] - 1):
+                out = torch.cat([out, model(src, out, PAD_IDX)[:, -1:].argmax(-1)], dim=1)
+        self.assertTrue(torch.equal(out, tgt))
+
+
+class Commands(unittest.TestCase):
+    def test_translate_without_weights_says_what_is_missing(self):
+        r = subprocess.run([sys.executable, 'translate.py', '--weights', 'missing.pth', 'Hello'], cwd=ROOT,
+                           capture_output=True, text=True, encoding='utf-8')
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('No weights at missing.pth', r.stderr)
+        self.assertIn('python demo.py', r.stderr)
+
+    @unittest.skipUnless(WEIGHTS.is_file(), 'the real weights are not downloaded')
+    def test_real_weights_fit_the_model(self):
+        model = Transformer(vocab_size=VOCAB, **BASE)
+        model.load_state_dict(torch.load(WEIGHTS, map_location='cpu', weights_only=True))
+
+
+if __name__ == '__main__':
+    unittest.main()
