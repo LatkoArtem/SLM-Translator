@@ -1,0 +1,97 @@
+$ python demo.py
+Step 300: Loss = 5.9536 | Acc = 20.53% | LR = 0.00200000
+Step 600: Loss = 3.1963 | Acc = 46.71% | LR = 0.00200000
+Step 900: Loss = 1.9439 | Acc = 86.43% | LR = 0.00200000
+Step 1200: Loss = 1.5283 | Acc = 97.54% | LR = 0.00200000
+Epoch 1: train loss 3.1555, train acc 62.76%, val loss 1.4615, val acc 98.56%
+
+DEMO, not the real model: 5,846,694 parameters, 1200 batches of training
+on the 40 invented pairs in data/demo_pairs.tsv, 4.7 min on CPU.
+It learned these pairs by heart. This checks the code, not the quality of translation.
+
+Exact matches: 36 of 40 EN->UA, 40 of 40 UA->EN
+Not in the pairs: The cat is reading a book. -> Зустріч починається опівдні.
+
+EN -> UA
+  Good morning.                     ok  Доброго ранку.
+  Thank you.                        ok  Дякую.
+  I am at home.                     ok  Я вдома.
+  Where is the station?             ok  Де вокзал?
+  The cat is sleeping.              ok  Кіт спить.
+  We need water.                    ok  Нам потрібна вода.
+  It is cold today.                 ok  Сьогодні холодно.
+  I like green tea.                 ok  Я люблю зелений чай.
+  The door is open.                 ok  Двері відчинені.
+  She reads a book.                 ok  Вона читає книжку.
+  My brother is a doctor.           ok  Мій брат лікар.
+  The shop opens at nine.           ok  Магазин відчиняється о дев'ятій.
+  Please close the window.          ok  Будь ласка, зачини вікно.
+  I do not understand.              ok  Я не розумію.
+  The river is wide.                ok  Річка широка.
+  He lost his keys.                 ok  Він загубив ключі.
+  The bus is late.                  ok  Автобус запізнюється.
+  We live in Lviv.                  ok  Ми живемо у Львові.
+  This soup is hot.                 ok  Цей суп гарячий.
+  I have two sisters.               ok  У мене дві сестри.
+  The children are playing.         no  Лампа зламана.
+  It is raining again.              ok  Знову йде дощ.
+  Turn left here.                   ok  Тут поверни ліворуч.
+  The meeting starts at noon.       ok  Зустріч починається опівдні.
+  I forgot my phone.                ok  Я забув телефон.
+  The bread is fresh.               no  Сад гарний.
+  Our team won.                     ok  Наша команда перемогла.
+  The lamp is broken.               no  Музей зачинений.
+  She speaks three languages.       ok  Вона розмовляє трьома мовами.
+  I will call you tomorrow.         ok  Я подзвоню тобі завтра.
+  The road is long.                 no  Сад гарний.
+  They bought a new car.            ok  Вони купили нову машину.
+  Wait for me.                      ok  Почекай мене.
+  The garden is beautiful.          ok  Сад гарний.
+  I am learning English.            ok  Я вчу англійську.
+  The train leaves at six.          ok  Потяг відправляється о шостій.
+  Do you want coffee?               ok  Хочеш кави?
+  The museum is closed.             ok  Музей зачинений.
+  My friend is from Kyiv.           ok  Мій друг з Києва.
+  See you on Monday.                ok  Побачимося в понеділок.
+
+UA -> EN
+  Доброго ранку.                    ok  Good morning.
+  Дякую.                            ok  Thank you.
+  Я вдома.                          ok  I am at home.
+  Де вокзал?                        ok  Where is the station?
+  Кіт спить.                        ok  The cat is sleeping.
+  Нам потрібна вода.                ok  We need water.
+  Сьогодні холодно.                 ok  It is cold today.
+  Я люблю зелений чай.              ok  I like green tea.
+  Двері відчинені.                  ok  The door is open.
+  Вона читає книжку.                ok  She reads a book.
+  Мій брат лікар.                   ok  My brother is a doctor.
+  Магазин відчиняється о дев'ятій.  ok  The shop opens at nine.
+  Будь ласка, зачини вікно.         ok  Please close the window.
+  Я не розумію.                     ok  I do not understand.
+  Річка широка.                     ok  The river is wide.
+  Він загубив ключі.                ok  He lost his keys.
+  Автобус запізнюється.             ok  The bus is late.
+  Ми живемо у Львові.               ok  We live in Lviv.
+  Цей суп гарячий.                  ok  This soup is hot.
+  У мене дві сестри.                ok  I have two sisters.
+  Діти граються.                    ok  The children are playing.
+  Знову йде дощ.                    ok  It is raining again.
+  Тут поверни ліворуч.              ok  Turn left here.
+  Зустріч починається опівдні.      ok  The meeting starts at noon.
+  Я забув телефон.                  ok  I forgot my phone.
+  Хліб свіжий.                      ok  The bread is fresh.
+  Наша команда перемогла.           ok  Our team won.
+  Лампа зламана.                    ok  The lamp is broken.
+  Вона розмовляє трьома мовами.     ok  She speaks three languages.
+  Я подзвоню тобі завтра.           ok  I will call you tomorrow.
+  Дорога довга.                     ok  The road is long.
+  Вони купили нову машину.          ok  They bought a new car.
+  Почекай мене.                     ok  Wait for me.
+  Сад гарний.                       ok  The garden is beautiful.
+  Я вчу англійську.                 ok  I am learning English.
+  Потяг відправляється о шостій.    ok  The train leaves at six.
+  Хочеш кави?                       ok  Do you want coffee?
+  Музей зачинений.                  ok  The museum is closed.
+  Мій друг з Києва.                 ok  My friend is from Kyiv.
+  Побачимося в понеділок.           ok  See you on Monday.
