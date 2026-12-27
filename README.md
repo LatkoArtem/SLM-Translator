@@ -100,7 +100,7 @@ python translate.py --to en "Я вдома."
 python translate.py
 ```
 
-The last command translates the 17 test phrases. Without the weights `translate.py` stops and says where to get them. It runs on a CPU and uses a GPU if PyTorch finds one. On Windows `pip install -r requirements.txt` installs PyTorch without GPU support; for an NVIDIA GPU run `pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu126` first.
+The last command translates the 17 test phrases. Without the weights `translate.py` stops and says where to get them. It runs on a CPU and uses a GPU if PyTorch finds one. On Windows `pip install -r requirements.txt` installs PyTorch without GPU support; for an NVIDIA GPU run `pip install torch==2.14.1+cu126 --index-url https://download.pytorch.org/whl/cu126` after it. The `+cu126` matters: without it pip keeps the version that is already installed.
 
 **Scoring the weights again.** This needs `val.txt` (322 MB) from the [data folder](https://drive.google.com/drive/folders/1MZXBI_eIP19__E9oV3w1MwPnI3w2wavr):
 
