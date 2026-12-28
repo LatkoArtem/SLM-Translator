@@ -1,0 +1,11 @@
+# RTX 3050 Laptop GPU, 2026-12-26. small.txt holds lines 3,201 to 5,200 of val.txt. The learning rate is still in its warm-up.
+$ python train.py --train small.txt --out smoke --epochs 1 --steps 40 --val-batches 5 --workers 2
+Device: cuda. Model created with 84282918 parameters.
+Train samples: 2000. Validation samples: 460473, the first 80 are scored.
+Epoch 1: train loss 10.2814, train acc 0.44%, val loss 10.2512, val acc 3.13%
+
+$ python train.py --train small.txt --out smoke --epochs 2 --steps 40 --val-batches 5 --workers 2 --resume smoke/checkpoint_aggressive_ep1.pth
+Device: cuda. Model created with 84282918 parameters.
+Train samples: 2000. Validation samples: 460473, the first 80 are scored.
+Resumed after epoch 1.
+Epoch 2: train loss 10.2400, train acc 3.27%, val loss 10.1864, val acc 4.50%

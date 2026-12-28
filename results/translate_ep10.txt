@@ -1,0 +1,23 @@
+$ python translate.py
+transformer_aggressive_ep10.pth, cpu, EN->UA
+How are you?           ->  Як ви хочете?
+Thank you very much.   ->  Вся ви повинні.
+I do not know.         ->  Я хочу.
+What is this?          ->  Що ж?
+See you later.         ->  Переглянути всіші
+This is a book.        ->  Це.
+He is a good man.      ->  Він був.
+I have a problem.      ->  Я хочу.
+We need help.          ->  Ми надаємо інформацію.
+It is very important.  ->  Варто відзначити.
+Where are you?         ->  Хто ти?
+I am at home.          ->  Я хочу.
+What time is it?       ->  Що?
+I want to sleep.       ->  Я хочу.
+No problem.            ->  Не забудьте.
+I cannot do this.      ->  Я хочу робити?
+This is not true.      ->  Це не був.
+
+$ python translate.py --to en "Я вдома."
+transformer_aggressive_ep10.pth, cpu, UA->EN
+Я вдома.  ->  I think 

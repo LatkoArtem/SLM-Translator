@@ -1,0 +1,14 @@
+$ python train.py --eval model_v2/transformer_aggressive_ep10.pth --workers 4
+# RTX 3050 Laptop GPU, torch 2.14.1+cu126, 2026-12-26. Token 257 is the end mark.
+Device: cuda. Model created with 84282918 parameters.
+transformer_aggressive_ep10.pth: the first 3200 of 460473 pairs in val.txt, EN->UA
+Mean length in tokens: source 26.7 with the language token, target 25.2 with BOS and EOS
+Reach the limit of 128 tokens and lose the rest: 2.1% of sources, 2.0% of targets
+The most common target token, 257 '', is 4.05% of the targets: the accuracy of always guessing it
+Val loss 5.5104, val token accuracy 26.66%
+
+$ time python train.py --eval model_v2/transformer_aggressive_ep10.pth --workers 4
+# The same on a CPU: AMD Ryzen 5 6600H laptop, busy with other work, torch 2.14.1 for CPU, 2026-12-27. The four lines about the pairs, the same as above, are left out.
+Device: cpu. Model created with 84282918 parameters.
+Val loss 5.5104, val token accuracy 26.66%
+real 33m18.628s
