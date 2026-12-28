@@ -315,7 +315,7 @@ def main():
 
     for f in [a.val] + ([] if a.eval else [a.train]):
         if not f.is_file():
-            raise SystemExit(f"No file {f}. train.txt and val.txt are in the Google Drive folder linked in README.md.")
+            raise SystemExit(f"No file {f}. It must hold one pair per line: English, a tab, Ukrainian. See README.md.")
 
     torch.manual_seed(42)
     random.seed(42)

@@ -1,4 +1,4 @@
-$ curl -sL -r 0-2147483647 "https://drive.usercontent.google.com/download?id=1Xi_AdCHB9XulxBTYPWFatPkp5_SEIsdS&export=download&confirm=t" | python results/overlap.py model_v2/val.txt
+$ curl -sL -r 0-2147483647 "<download link of train.txt>" | python results/overlap.py model_v2/val.txt
 # the first 2 GiB of train.txt (6,127,077,984 bytes in all), 2026-12-26
 train pairs read: 3,071,950 (last line may be cut), malformed lines: 0
 train pairs that also occur in val.txt: 147; distinct val pairs found: 145 of 460,473

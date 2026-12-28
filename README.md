@@ -102,16 +102,15 @@ python translate.py
 
 The last command translates the 17 test phrases. Without the weights `translate.py` stops and says where to get them. It runs on a CPU and uses a GPU if PyTorch finds one. On Windows `pip install -r requirements.txt` installs PyTorch without GPU support; for an NVIDIA GPU run `pip install torch==2.14.1+cu126 --index-url https://download.pytorch.org/whl/cu126` after it. The `+cu126` matters: without it pip keeps the version that is already installed.
 
-**Scoring the weights again.** This needs `val.txt` (322 MB) from the [data folder](https://drive.google.com/drive/folders/1MZXBI_eIP19__E9oV3w1MwPnI3w2wavr):
+**Scoring the weights again.** This needs `val.txt`, the validation pairs, one `English<TAB>Ukrainian` pair per line:
 
 ```bash
-curl -L -o model_v2/val.txt "https://drive.usercontent.google.com/download?id=1S4J1F1fEteByJAoLmNLFILGOII30vkeY&export=download&confirm=t"
 python train.py --eval model_v2/transformer_aggressive_ep10.pth --workers 4
 ```
 
-On a busy laptop CPU this took 33 minutes ([results/eval_ep10.txt](results/eval_ep10.txt)). First it tokenizes the 3,200 pairs, then it scores them, and each part has a progress bar. `--workers` sets how many processes tokenize.
+The files `train.txt` and `val.txt` are not published. They were cut from pages of the open web, and some of the lines are spam and adult content. The numbers here were measured on them, and the output is saved. On a busy laptop CPU the scoring took 33 minutes ([results/eval_ep10.txt](results/eval_ep10.txt)). First it tokenizes the 3,200 pairs, then it scores them, and each part has a progress bar. `--workers` sets how many processes tokenize.
 
-**Training.** `python train.py` repeats the training of the notebook with the same settings. It needs `train.txt` (6.1 GB) from the same data folder and reads all of it into memory. `--resume model_v2/checkpoint_aggressive_ep10.pth` continues from a checkpoint in the weights folder. All options: `python train.py --help`. A full training run was not repeated for this version. To check that it runs, saves a checkpoint and resumes from it, `train.py` was run twice for 40 batches on 2,000 pairs from `val.txt`: [results/train_smoke.txt](results/train_smoke.txt).
+**Training.** `python train.py` repeats the training of the notebook with the same settings on your own `model_v2/train.txt` and `model_v2/val.txt` in the format above. The original `train.txt` had 6.1 GB, and all of it is read into memory. `--resume model_v2/checkpoint_aggressive_ep10.pth` continues from a checkpoint in the weights folder. All options: `python train.py --help`. A full training run was not repeated for this version. To check that it runs, saves a checkpoint and resumes from it, `train.py` was run twice for 40 batches on 2,000 pairs from `val.txt`: [results/train_smoke.txt](results/train_smoke.txt).
 
 **The notebook** is [model_v2/slm-translator-2v-plus.ipynb](model_v2/slm-translator-2v-plus.ipynb). It ran on Kaggle and on a local GPU and expects `train.txt`, `val.txt` and the checkpoint in its own folder.
 
@@ -144,7 +143,7 @@ With the weights in `model_v2/`, one more test loads them. GitHub Actions runs t
 
 ## Data
 
-The pairs come from the [ParaCrawl English-Ukrainian corpus](https://paracrawl.eu/news/item/17-english-ukrainian-bonus-parallel-corpus), which has 13,354,365 pairs in its clean version. `train.txt` and `val.txt` hold 9,199,900 together. How they were chosen and split is not recorded. The sentences come from websites, so some of them are spam or adult content. ParaCrawl gives its packaging of the data [under CC0](https://paracrawl.eu/) and does not own the text itself.
+The pairs come from the [ParaCrawl English-Ukrainian corpus](https://paracrawl.eu/news/item/17-english-ukrainian-bonus-parallel-corpus), which has 13,354,365 pairs in its clean version. `train.txt` and `val.txt` hold 9,199,900 together. How they were chosen and split is not recorded. The sentences come from websites, so some of them are spam or adult content. That is why the files are not linked here. ParaCrawl gives its packaging of the data [under CC0](https://paracrawl.eu/) and does not own the text itself.
 
 ## License
 
